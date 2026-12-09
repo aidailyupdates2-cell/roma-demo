@@ -218,7 +218,7 @@ function headerHTML() {
   return `<div class="demostrip">Demo-Version zur Vorführung · <span id="livestat">Verbindung wird geprüft …</span></div><header class="top"><div class="wrap topin">
   <a class="brand" href="#" data-act="home" aria-label="Ristorante Roma, Startseite"><b>Rom<i>a</i></b><small>Ristorante · Pizzeria</small></a>
   <nav class="nav" aria-label="Hauptnavigation"><button data-act="scroll" data-to="menu">Speisekarte</button><button data-act="scroll" data-to="abholung">Abholung</button><button data-act="scroll" data-to="kontakt">Kontakt</button></nav>
-  <div class="topact"><span class="status"><span class="dot" id="hdot"></span><span id="htxt"></span></span><button class="btn ghost small" id="btnTicket" data-act="myorder" hidden>Meine Bestellung</button><button class="btn small" data-act="cart">Warenkorb <span class="badge num" id="cartN">0</span></button></div>
+  <div class="topact"><span class="status"><span class="dot" id="hdot"></span><span id="htxt"></span></span><button class="btn ghost small" id="btnTicket" data-act="myorder" hidden><span class="l-long">Meine Bestellung</span><span class="l-short">Bestellung</span></button><button class="btn small cartbtn" data-act="cart" aria-label="Warenkorb"><svg class="l-short" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg><span class="l-long">Warenkorb</span> <span class="badge num" id="cartN">0</span></button></div>
 </div></header>`;
 }
 function guestHTML() {
@@ -691,10 +691,28 @@ function demoOrders(count, spread) {
   return out;
 }
 let actx;
-function beep() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .22); } catch (e) { /* kein Ton */ } }
+/* Kurzer Glockenton (Tischglocke, zweimal angeschlagen), per Web Audio erzeugt */
+function beep() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime + 0.03, out = actx.createGain();
+    out.gain.value = 0.32; out.connect(actx.destination);
+    const strike = (t, f) => [[1, 1], [2.0, .55], [2.76, .38], [5.4, .16], [8.93, .07]].forEach(([r, a]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = f * r;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(a, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5 / Math.sqrt(r));
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 1.6);
+    });
+    strike(t0, 1318.5); strike(t0 + 0.24, 1318.5);
+  } catch (e) { /* kein Ton möglich */ }
+}
+/* iOS gibt Ton erst nach einer Berührung frei: beim ersten Tippen Audio entsperren */
+document.addEventListener('pointerdown', () => { try { if (actx && actx.state === 'suspended') actx.resume(); } catch (e) { /* egal */ } }, { passive: true });
 
 const Kue = {
-  timer: null, sound: false, seen: null,
+  timer: null, sound: lsGet('roma.sound.v1', false) === true, seen: null,
   mount(root) {
     const c = Store.cfg();
     root.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;padding:18px 24px 0"><button class="switch" id="spause" data-act="pause" aria-pressed="false">Bestellannahme pausieren</button><button class="switch" id="ssound" data-act="sound" aria-pressed="${this.sound}">Ton bei neuer Bestellung</button></div>
@@ -850,7 +868,7 @@ const ACT = {
       console.error(e); say('Speichern fehlgeschlagen. Bitte Internetverbindung prüfen und erneut versuchen.', false);
     } finally { b.disabled = false; b.textContent = 'PIN speichern'; }
   },
-  sound(b) { Kue.sound = !Kue.sound; b.setAttribute('aria-pressed', Kue.sound); if (Kue.sound) beep(); },
+  sound(b) { Kue.sound = !Kue.sound; lsSet('roma.sound.v1', Kue.sound); b.setAttribute('aria-pressed', Kue.sound); if (Kue.sound) beep(); },
   demo(b) { const list = demoOrders(+b.dataset.n, b.dataset.s); Store.putMany(list); b.textContent = list.length + ' erzeugt'; },
   democlear() { Store.dropMany(Store.orders().filter(o => o.demo).map(o => o.id)); },
   camopen() { Aus.startCam(); },

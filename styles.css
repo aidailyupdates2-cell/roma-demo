@@ -413,3 +413,20 @@ button.rrow:hover{border-color:var(--red)}
 .camframe{position:absolute;left:50%;top:44%;width:min(68vw,320px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:22px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);border:3px solid #fff}
 .camtxt{position:relative;color:#fff;font-weight:600;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .cam .btn{position:relative;min-width:220px}
+
+/* Kopfzeile kompakt auf dem Handy */
+.l-short{display:none}
+.topin{min-width:0}
+.brand{flex:none}
+.cartbtn{gap:8px}
+@media (max-width:560px){
+  .topin{gap:10px;height:64px}
+  .brand b{font-size:25px}
+  .brand small{font-size:9px;letter-spacing:.2em}
+  .topact{gap:6px}
+  .topact .btn.small{padding:8px 12px}
+  .l-long{display:none}
+  .l-short{display:inline}
+  svg.l-short{display:block}
+}
+@media (max-width:360px){.brand small{display:none}}
