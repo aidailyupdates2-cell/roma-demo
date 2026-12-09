@@ -567,7 +567,15 @@ const Aus = {
       this.res = r; if (r && r.kind === 'order') { inp.value = ''; this.hit = Date.now(); }
       this.update();
     });
-    inp.addEventListener('input', () => { const v = inp.value.trim(); if (v.length >= 2 && !parseCode(v) && !/^(https?:|ROMA)/i.test(v)) { const r = this.find(v); this.res = r && r.kind !== 'none' ? r : null; this.update(); } });
+    inp.addEventListener('input', () => {
+      const v = inp.value.trim();
+      // 4-stelliger Code: Bestellung sofort öffnen, ohne Enter. Tastatur schließen, damit die Bestellung sichtbar ist.
+      if (/^\d{4}$/.test(v)) {
+        this.res = this.find(v); this.update();
+        if (this.res && this.res.kind === 'order') { inp.value = ''; inp.blur(); $('#res').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        return;
+      }
+      if (v.length >= 2 && !parseCode(v) && !/^(https?:|ROMA)/i.test(v)) { const r = this.find(v); this.res = r && r.kind !== 'none' ? r : null; this.update(); } });
     this.update(); inp.focus();
   },
   unmount() { this.stopCam(); },
@@ -906,7 +914,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261209j';
+const APP_VERSION = '20261209k';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
