@@ -305,7 +305,7 @@ footer.foot a{color:var(--soft)}
 .bar.past i{opacity:.35}
 .bar.now::after{content:"";position:absolute;inset:0 -2px;background:var(--red-t);border-radius:4px;z-index:-1}
 .bar span{position:absolute;bottom:-20px;left:-6px;font-size:10px;color:var(--dim);white-space:nowrap}
-.board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding:16px 24px 0;align-items:start}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:16px 24px 0;align-items:start}
 .col{background:var(--sand);border-radius:var(--r);min-height:200px}
 .col>h3{font-size:1.25rem;padding:14px 16px 6px;display:flex;justify-content:space-between;align-items:center}
 .col>h3 .badge{background:var(--paper);color:var(--ink)}
@@ -314,6 +314,11 @@ footer.foot a{color:var(--soft)}
 .oc.late{border-left-color:var(--red)}
 .oc.s-ofen{border-left-color:var(--red)}
 .oc.s-bereit{border-left-color:var(--basil)}
+.oc.s-abgeholt{border-left-color:var(--dim);background:#FBF8F3}
+.col-done{background:#E7DED0}
+.donelist{max-height:420px;overflow:auto}
+.rrow.done{opacity:.8}
+@media (max-width:1300px) and (min-width:1001px){.board{grid-template-columns:repeat(2,1fr)}}
 .oc .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .oc .t{font-family:var(--f-display);font-size:1.7rem;line-height:1;font-variant-numeric:tabular-nums}
 .oc .c{font-size:12.5px;color:var(--dim);letter-spacing:.12em}

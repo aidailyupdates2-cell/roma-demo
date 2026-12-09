@@ -538,7 +538,7 @@ const Aus = {
       <input class="scanin" id="scan" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="4-stelliger Code oder Name" aria-label="Bestellcode oder Name">
       <div class="res" id="res"></div></section>
     <div class="cam" id="cam" hidden><video id="camv" playsinline muted></video><div class="camframe" aria-hidden="true"></div><p class="camtxt" id="camtxt">QR-Code in den Rahmen halten</p><button class="btn light big" data-act="camclose">Abbrechen</button></div>
-    <aside class="side"><h3>Bereit zur Abholung <span class="badge num" id="rcount">0</span></h3><div id="rlist"></div><h3 style="margin-top:22px">Zuletzt übergeben</h3><div id="llist"></div></aside></div>`;
+    <aside class="side"><h3>Bereit zur Abholung <span class="badge num" id="rcount">0</span></h3><div id="rlist"></div><h3 style="margin-top:22px">Abgeholt heute <span class="badge num" id="lcount">0</span></h3><div id="llist" class="donelist"></div></aside></div>`;
     const inp = $('#scan');
     loadJsQR().catch(() => {});
     $('#camin').addEventListener('change', async e => {
@@ -650,8 +650,9 @@ const Aus = {
     const ready = all.filter(o => o.status === 'bereit').sort((a, b) => a.slot.localeCompare(b.slot) || a.created - b.created);
     $('#rcount').textContent = ready.length;
     $('#rlist').innerHTML = ready.length ? ready.slice(0, 40).map(o => this.rrow(o)).join('') : `<p class="hint">Nichts wartet gerade auf Abholung.</p>`;
-    const done = all.filter(o => o.status === 'abgeholt' && o.done).sort((a, b) => b.done - a.done).slice(0, 6);
-    $('#llist').innerHTML = done.length ? done.map(o => `<div class="rrow" style="opacity:.75"><span class="t num">${o.slot}</span><span><b>${esc(o.name)}</b><small>Code ${codeOf(o)} · ${fmtTime(o.done)} Uhr</small></span><span class="num">${eur(o.total)}</span></div>`).join('') : `<p class="hint">Noch nichts übergeben.</p>`;
+    const done = all.filter(o => o.status === 'abgeholt').sort((a, b) => (b.done || 0) - (a.done || 0));
+    $('#lcount').textContent = done.length;
+    $('#llist').innerHTML = done.length ? done.map(o => `<button class="rrow done" data-act="pickorder" data-id="${o.id}"><span class="t num">${o.slot}</span><span><b>${esc(o.name)}</b><small>Code ${codeOf(o)}${o.done ? ' · abgeholt ' + fmtTime(o.done) + ' Uhr' : ''}</small></span><span class="num">${eur(o.total)}</span></button>`).join('') : `<p class="hint">Noch nichts übergeben.</p>`;
   }
 };
 
@@ -729,6 +730,12 @@ const Kue = {
     ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
     <div class="act"><button class="btn small ${o.status === 'bereit' ? 'ok' : ''}" data-act="adv" data-id="${o.id}" data-to="${next[1]}">${next[0]}</button><button class="stor" data-act="stor" data-id="${o.id}">Storno</button></div></article>`;
   },
+  doneCard(o) {
+    return `<article class="oc s-abgeholt"><div class="h"><span class="t">${o.slot}</span><span class="c num">${codeOf(o)}${o.demo ? '<span class="tag">Demo</span>' : ''}</span></div>
+    <div class="nm">${esc(o.name)} <span class="hint num">${eur(o.total)}</span></div>
+    <div class="hint">${o.done ? 'Abgeholt um ' + fmtTime(o.done) + ' Uhr' : 'Abgeholt'} · ${o.items.reduce((n, i) => n + i.q, 0)} Artikel</div>
+    <div class="act" style="margin-top:8px"><button class="stor" data-act="undo" data-id="${o.id}">Rückgängig</button></div></article>`;
+  },
   update() {
     if (!$('#board')) return;
     const c = Store.cfg(), today = ymd(new Date()), nm = nowMin();
@@ -750,7 +757,9 @@ const Kue = {
       return `<div class="bar ${cls} ${m + 15 <= nm ? 'past' : ''} ${nm >= m && nm < m + 15 ? 'now' : ''}" title="${hm(m)}: ${l.n} Bestellungen, ${l.oven} Ofen-Positionen"><i style="height:${Math.max(2, Math.min(100, ratio * 100))}%"></i>${m % 60 === 0 ? `<span>${hm(m)}</span>` : ''}</div>`;
     }).join('');
     const col = (t, list, hint) => `<section class="col"><h3>${t}<span class="badge num">${list.length}</span></h3><div class="list">${list.length ? list.map(o => this.card(o)).join('') : `<p class="hint" style="padding:8px 6px">${hint}</p>`}</div></section>`;
-    $('#board').innerHTML = col('Neu', neu, 'Keine neuen Bestellungen.') + col('In Zubereitung', ofen, 'Nichts im Ofen.') + col('Bereit', bereit, 'Nichts wartet auf Abholung.');
+    const doneSorted = done.slice().sort((a, b) => (b.done || 0) - (a.done || 0));
+    const dcol = `<section class="col col-done"><h3>Abgeholt<span class="badge num">${doneSorted.length}</span></h3><div class="list">${doneSorted.length ? doneSorted.map(o => this.doneCard(o)).join('') : '<p class="hint" style="padding:8px 6px">Heute noch nichts abgeholt.</p>'}</div></section>`;
+    $('#board').innerHTML = col('Neu', neu, 'Keine neuen Bestellungen.') + col('In Zubereitung', ofen, 'Nichts im Ofen.') + col('Bereit', bereit, 'Nichts wartet auf Abholung.') + dcol;
     const ids = new Set(neu.map(o => o.id));
     if (this.seen && this.sound && Array.from(ids).some(id => !this.seen.has(id))) beep();
     this.seen = ids;
@@ -815,6 +824,10 @@ const ACT = {
   /* Team */
   tab(b) { location.hash = b.dataset.t; },
   logout() { lsSet('roma.staff.v1', false); location.hash = ''; },
+  undo(b) {
+    if (b.dataset.armed) { Store.patch(b.dataset.id, { status: 'bereit', done: null }); return; }
+    b.dataset.armed = '1'; b.textContent = 'Zurück zu „Bereit“?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Rückgängig'; } }, 3000);
+  },
   adv(b) { const to = b.dataset.to; Store.patch(b.dataset.id, to === 'abgeholt' ? { status: to, done: Date.now() } : { status: to }); },
   stor(b) {
     if (b.dataset.armed) { Store.patch(b.dataset.id, { status: 'storniert' }); return; }
