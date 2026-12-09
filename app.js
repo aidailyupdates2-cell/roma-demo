@@ -874,8 +874,8 @@ function route() {
   ui.sheet = null; renderSheet(); closeDrawer();
   const root = $('#view'), code = (h.match(/^bestellung-(\d{8}-\d{4})$/) || [])[1];
   if (code) {
-    if (isStaff()) { current = Team; Team.mount(root, 'ausgabe', code); }
-    else { current = OrderPage; OrderPage.mount(root, code); }
+    // Die Bestellseite ist immer die Kundenansicht, auch auf Geräten, die im Team angemeldet sind
+    current = OrderPage; OrderPage.mount(root, code);
   } else if (h === 'team' || h === 'ausgabe' || h === 'kueche') {
     if (isStaff()) { current = Team; Team.mount(root, h === 'kueche' ? 'kueche' : 'ausgabe'); }
     else { current = Pin; Pin.mount(root); }
