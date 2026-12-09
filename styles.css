@@ -201,7 +201,7 @@ footer.foot a{color:var(--soft)}
 .line{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:14px 0;border-bottom:1px solid var(--line)}
 .line b{font-weight:600}
 .line small{color:var(--soft);grid-column:1}
-.qty{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;margin-top:8px;background:#fff}
+.qty{display:inline-flex;align-items:center;justify-self:start;width:max-content;border:1px solid var(--line);border-radius:999px;margin-top:8px;background:#fff}
 .qty button{background:none;border:0;width:34px;height:34px;font-size:18px}
 .qty span{min-width:24px;text-align:center;font-variant-numeric:tabular-nums}
 .line .lt{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
