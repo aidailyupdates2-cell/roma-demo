@@ -493,7 +493,7 @@ const Pin = {
     $('#pinform').addEventListener('submit', e => {
       e.preventDefault();
       pinOk($('#pinin').value).then(ok => {
-        if (ok) { lsSet('roma.staff.v1', true); route(); }
+        if (ok) { lsSet('roma.staff.v1', true); Notifier.check(); route(); }
         else { $('#pinerr').textContent = 'PIN falsch. Bitte erneut versuchen.'; $('#pinin').value = ''; }
       });
     });
@@ -725,10 +725,10 @@ function beep() {
 document.addEventListener('pointerdown', () => { try { if (actx && actx.state === 'suspended') actx.resume(); } catch (e) { /* egal */ } }, { passive: true });
 
 const Kue = {
-  timer: null, sound: lsGet('roma.sound.v1', false) === true, seen: null,
+  timer: null,
   mount(root) {
     const c = Store.cfg();
-    root.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;padding:18px 24px 0"><button class="switch" id="spause" data-act="pause" aria-pressed="false">Bestellannahme pausieren</button><button class="switch" id="ssound" data-act="sound" aria-pressed="${this.sound}">Ton bei neuer Bestellung</button></div>
+    root.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;padding:18px 24px 0"><button class="switch" id="spause" data-act="pause" aria-pressed="false">Bestellannahme pausieren</button></div>
     <div class="tiles" id="tiles"></div>
     <div class="load"><h3>Auslastung heute <span class="hint">Balken = Anteil des Limits je 15-Minuten-Fenster</span></h3><div class="bars" id="bars"></div></div>
     <div class="board" id="board"></div>
@@ -748,7 +748,7 @@ const Kue = {
         <button class="btn ghost small" data-act="demo" data-n="150" data-s="all">Ganzen Tag mit 150 Bestellungen füllen</button>
         <button class="btn ghost small" data-act="democlear">Demo-Bestellungen entfernen</button></div></details>
     </div><div style="height:40px"></div>`;
-    this.seen = null; this.update();
+    this.update();
     this.timer = setInterval(() => this.update(), 30000);
   },
   unmount() { clearInterval(this.timer); },
@@ -791,9 +791,6 @@ const Kue = {
     const doneSorted = done.slice().sort((a, b) => (b.done || 0) - (a.done || 0));
     const dcol = `<section class="col col-done"><h3>Abgeholt<span class="badge num">${doneSorted.length}</span></h3><div class="list">${doneSorted.length ? doneSorted.map(o => this.doneCard(o)).join('') : '<p class="hint" style="padding:8px 6px">Heute noch nichts abgeholt.</p>'}</div></section>`;
     $('#board').innerHTML = col('Neu', neu, 'Keine neuen Bestellungen.') + col('In Zubereitung', ofen, 'Nichts im Ofen.') + col('Bereit', bereit, 'Nichts wartet auf Abholung.') + dcol;
-    const ids = new Set(neu.map(o => o.id));
-    if (this.seen && this.sound && Array.from(ids).some(id => !this.seen.has(id))) beep();
-    this.seen = ids;
   }
 };
 
@@ -803,7 +800,7 @@ const Team = {
     this.tab = tab;
     root.innerHTML = `<div class="tbar"><a class="brand" href="#" data-act="home"><b>Rom<i>a</i></b><small>Team</small></a>
       <div class="tabs" role="group" aria-label="Bereich"><button data-act="tab" data-t="ausgabe" aria-pressed="${tab === 'ausgabe'}">Ausgabe</button><button data-act="tab" data-t="kueche" aria-pressed="${tab === 'kueche'}">Küche</button></div>
-      <span class="grow"></span><span class="pill" id="tmode"><i></i><span></span></span><button class="btn ghost small" data-act="logout">Abmelden</button></div><div id="tview"></div>`;
+      <span class="grow"></span><button class="switch" id="ssound" data-act="sound" aria-pressed="${soundOn()}">${soundOn() ? 'Ton an' : 'Ton aus'}</button><span class="pill" id="tmode"><i></i><span></span></span><button class="btn ghost small" data-act="logout">Abmelden</button></div><div id="tview"></div>`;
     this.inner = tab === 'kueche' ? Kue : Aus;
     if (orderId) Aus.res = { kind: 'order', id: orderId };
     this.inner.mount($('#tview'));
@@ -881,7 +878,7 @@ const ACT = {
       console.error(e); say('Speichern fehlgeschlagen. Bitte Internetverbindung prüfen und erneut versuchen.', false);
     } finally { b.disabled = false; b.textContent = 'PIN speichern'; }
   },
-  sound(b) { Kue.sound = !Kue.sound; lsSet('roma.sound.v1', Kue.sound); b.setAttribute('aria-pressed', Kue.sound); if (Kue.sound) beep(); },
+  sound(b) { const on = !soundOn(); lsSet('roma.sound.v1', on); b.setAttribute('aria-pressed', on); b.textContent = on ? 'Ton an' : 'Ton aus'; if (on) beep(); },
   demo(b) { const list = demoOrders(+b.dataset.n, b.dataset.s); Store.putMany(list); b.textContent = list.length + ' erzeugt'; },
   democlear() { Store.dropMany(Store.orders().filter(o => o.demo).map(o => o.id)); },
   camopen() { Aus.startCam(); },
@@ -914,7 +911,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261209k';
+const APP_VERSION = '20261209l';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
@@ -944,7 +941,26 @@ function route() {
   } else { current = Guest; Guest.mount(root); }
   window.scrollTo(0, 0);
 }
-Store.subscribe(() => { if (current && current.update) current.update(); });
+/* Neue Bestellungen melden (Glocke + Hinweis), egal in welcher Ansicht, solange das Gerät im Team angemeldet ist */
+const soundOn = () => lsGet('roma.sound.v1', false) === true;
+const Notifier = {
+  seen: null,
+  check() {
+    if (!isStaff() || !Store.ready()) { this.seen = null; return; }
+    const today = ymd(new Date());
+    const ids = new Set(Store.orders().filter(o => o.status === 'neu' && o.date >= today).map(o => o.id));
+    if (this.seen) {
+      const fresh = Array.from(ids).filter(id => !this.seen.has(id));
+      if (fresh.length) {
+        if (soundOn()) beep();
+        const o = Store.get(fresh[0]);
+        toast(fresh.length > 1 ? `${fresh.length} neue Bestellungen` : `Neue Bestellung ${codeOf(o)} · ${o.slot} Uhr`);
+      }
+    }
+    this.seen = ids;
+  }
+};
+Store.subscribe(() => { Notifier.check(); if (current && current.update) current.update(); });
 window.addEventListener('hashchange', route);
 route();
 Store.init();
