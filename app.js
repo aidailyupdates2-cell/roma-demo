@@ -215,7 +215,7 @@ const DEMO_TICKET = { id: 'beispiel', code: '4821', date: ymd(new Date()), slot:
 const SIG = [['pizza33', 'margherita', 'Pizza'], ['nudeln100', 'pasta', 'Nudeln'], ['forno125', 'forno', 'Aus dem Holzofen'], ['dessertd1', 'tiramisu', 'Dessert']];
 function priceFrom(it) { return it.prices.length > 1 ? 'ab ' + eur(Math.min(...it.prices)) : eur(it.prices[0]); }
 function headerHTML() {
-  return `<div class="demostrip">Demo-Version zur Vorführung · Bestellungen werden nicht zubereitet</div><header class="top"><div class="wrap topin">
+  return `<div class="demostrip">Demo-Version zur Vorführung · <span id="livestat">Verbindung wird geprüft …</span></div><header class="top"><div class="wrap topin">
   <a class="brand" href="#" data-act="home" aria-label="Ristorante Roma, Startseite"><b>Rom<i>a</i></b><small>Ristorante · Pizzeria</small></a>
   <nav class="nav" aria-label="Hauptnavigation"><button data-act="scroll" data-to="menu">Speisekarte</button><button data-act="scroll" data-to="abholung">Abholung</button><button data-act="scroll" data-to="kontakt">Kontakt</button></nav>
   <div class="topact"><span class="status"><span class="dot" id="hdot"></span><span id="htxt"></span></span><button class="btn ghost small" id="btnTicket" data-act="myorder" hidden>Meine Bestellung</button><button class="btn small" data-act="cart">Warenkorb <span class="badge num" id="cartN">0</span></button></div>
@@ -420,6 +420,7 @@ const Guest = {
   update() {
     const n = cartCount(), os = openState(), p = Store.cfg().paused;
     const set = (id, fn) => { const el = $(id); if (el) fn(el); };
+    set('#livestat', e => { const live = Store.mode() === 'geteilt'; e.textContent = !Store.ready() ? 'Verbindung wird geprüft …' : live ? '● Live verbunden' : '○ Nicht verbunden, bitte Seite neu laden'; e.className = live ? 'live' : 'off'; });
     set('#cartN', e => { e.textContent = n; });
     set('#cartbar', e => { e.hidden = !n || ui.drawer; });
     set('#cbTxt', e => { e.textContent = `${n} Artikel · ${eur(cartTotal())}`; });

@@ -396,6 +396,8 @@ button.rrow:hover{border-color:var(--red)}
 
 /* GitHub-Version: Demo-Hinweis und Live-Kamera */
 .demostrip{background:var(--ink);color:#F2C9A8;text-align:center;font-size:12.5px;letter-spacing:.06em;padding:6px 12px}
+.demostrip .live{color:#9FD3A9;font-weight:600}
+.demostrip .off{color:#F2A49A;font-weight:600}
 .camhint .linkbtn{display:inline;font-size:13.5px;cursor:pointer}
 .cam{position:fixed;inset:0;z-index:95;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:24px 20px calc(28px + env(safe-area-inset-bottom));gap:16px}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
