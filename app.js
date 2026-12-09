@@ -456,21 +456,26 @@ const OrderPage = {
     const idx = o.status === 'storniert' ? -1 : STEPS.indexOf(o.status);
     const labels = ['Eingegangen', 'In Zubereitung', 'Bereit', 'Abgeholt'];
     const head = { neu: 'Danke, deine Bestellung ist da', ofen: 'Deine Bestellung ist im Ofen', bereit: 'Fertig. Du kannst abholen', abgeholt: 'Guten Appetit', storniert: 'Bestellung storniert' }[o.status];
-    el.innerHTML = `<div class="grid">
-      <div class="ticket">
-        <div class="qr">${qrSvg(qrText(o), 'QR-Code mit den Daten der Bestellung ' + codeOf(o))}</div>
-        <div class="code num">${codeOf(o)}</div>
-        <div class="hint">Diesen QR-Code bei Abholung zeigen. Er enthält alle Daten deiner Bestellung.</div>
-        <div class="meta"><div><small>Abholung</small><b class="num">${dayLabel(o.date)}, ${o.slot} Uhr</b></div><div style="text-align:right"><small>Summe</small><b class="num">${eur(o.total)}</b></div></div>
-      </div>
-      <div class="ostat">
+    const n = o.items.reduce((k, i) => k + i.q, 0);
+    el.innerHTML = `<div class="ogrid">
+      <div class="otop">
         <span class="eyebrow">Bestellung für ${esc(o.name)}</span>
         <h1>${head}</h1>
         ${o.status === 'storniert' ? `<div class="notice">Diese Bestellung wurde storniert. Bei Fragen ruf uns an: 06032 / 92818 85.</div>` : `<div class="prog" aria-label="Status: ${STATUS[o.status]}">${labels.map((l, i) => `<div class="${i < idx ? 'done' : i === idx ? 'cur done' : ''}"><i>${i <= idx ? '✓' : i + 1}</i>${l}</div>`).join('')}</div>`}
-        <div class="ometa"><div><small>Abholzeit</small><b class="num">${dayLabel(o.date)}, ${o.slot} Uhr</b></div><div><small>Ort</small><b>Hauptstraße 6</b></div><div><small>Zahlung</small><b>Bei Abholung</b></div></div>
+      </div>
+      <div class="ticket">
+        <div class="qr">${qrSvg(qrText(o), 'QR-Code mit den Daten der Bestellung ' + codeOf(o))}</div>
+        <div class="code num">${codeOf(o)}</div>
+        <div class="hint">Diesen QR-Code bei Abholung zeigen.</div>
+        <div class="meta"><div><small>Abholung</small><b class="num">${dayLabel(o.date)}, ${o.slot} Uhr</b></div><div style="text-align:right"><small>Summe</small><b class="num">${eur(o.total)}</b></div></div>
+        <button class="tmore" data-act="scroll" data-to="odetails">Bestelldetails ansehen · ${n} ${n === 1 ? 'Artikel' : 'Artikel'} <span aria-hidden="true">↓</span></button>
+      </div>
+      <div class="odet" id="odetails">
+        <h2 class="odh">Deine Bestellung</h2>
         <ul class="olist">${o.items.map(i => `<li><span><b>${i.q}×</b> ${esc(i.n)}${i.v ? ' · ' + esc(short(i.v)) : ''}${i.o && i.o.length ? `<small>${esc(i.o.join(', '))}</small>` : ''}</span><span class="num">${eur(i.p * i.q)}</span></li>`).join('')}
         <li class="sum"><span>Summe</span><span class="num">${eur(o.total)}</span></li></ul>
         ${o.note ? `<p class="hint" style="margin-top:12px">Anmerkung: ${esc(o.note)}</p>` : ''}
+        <div class="ometa"><div><small>Abholzeit</small><b class="num">${dayLabel(o.date)}, ${o.slot} Uhr</b></div><div><small>Ort</small><b>Hauptstraße 6, Bad Nauheim</b></div><div><small>Zahlung</small><b>Bei Abholung</b></div></div>
         <p class="hint" style="margin-top:16px">Diese Seite aktualisiert sich automatisch. Tipp: Mach einen Screenshot vom QR-Code, dann hast du ihn auch ohne Netz dabei.</p>
         <p style="margin-top:20px"><button class="btn ghost" data-act="home">Weiter zur Speisekarte</button></p>
       </div></div>`;
@@ -901,7 +906,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261209i';
+const APP_VERSION = '20261209j';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });

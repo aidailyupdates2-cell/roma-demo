@@ -430,3 +430,31 @@ button.rrow:hover{border-color:var(--red)}
   svg.l-short{display:block}
 }
 @media (max-width:360px){.brand small{display:none}}
+
+/* Bestellseite: Status oben, Ticket, Details darunter (Desktop zweispaltig) */
+.ogrid{display:grid;grid-template-columns:400px 1fr;grid-template-areas:"ticket top" "ticket det";gap:28px 40px;align-items:start}
+.otop{grid-area:top}
+.ogrid .ticket{grid-area:ticket}
+.odet{grid-area:det;scroll-margin-top:90px}
+.otop h1{font-size:clamp(2rem,4.6vw,3.4rem);margin:12px 0 4px}
+.odh{font-size:1.6rem;margin-bottom:6px}
+.odet .olist{margin-top:10px}
+.tmore{display:none}
+@media (max-width:1000px){
+  .ogrid{grid-template-columns:1fr;grid-template-areas:"top" "ticket" "det";gap:22px}
+  .order{padding-top:16px}
+  .ogrid{gap:16px}
+  .otop .eyebrow{font-size:11px}
+  .otop h1{font-size:1.6rem;margin:6px 0 0}
+  .otop .prog{margin:12px 0 0}
+  .otop .prog i{width:24px;height:24px;font-size:12px}
+  .otop .prog::before{top:11px}
+  .ticket{padding:16px 18px}
+  .ticket .qr{width:min(190px,52vw)}
+  .ticket .hint{font-size:13px}
+  .ticket .code{font-size:2rem;margin-top:10px}
+  .ticket .meta{margin-top:14px;padding-top:12px}
+  .tmore{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:16px;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600;font-size:15px}
+  .tmore span{color:var(--red);font-size:18px;animation:nudge 1.6s ease-in-out infinite}
+}
+@keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
