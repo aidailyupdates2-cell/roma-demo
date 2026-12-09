@@ -898,6 +898,23 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.stream) Aus.stopCam(); else if (ui.sheet) ACT.sclose(); else if (ui.drawer) ACT.dclose(); } });
 
+/* ============ Automatische Aktualisierung ============ */
+/* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
+   und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
+const APP_VERSION = '20261209i';
+async function checkVersion() {
+  try {
+    const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const { v } = await r.json();
+    const busy = ui.drawer || ui.sheet || (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) || (Aus && Aus.stream);
+    if (v && v !== APP_VERSION && !busy) location.replace(location.pathname + '?v=' + v + location.hash);
+  } catch (e) { /* offline: später erneut */ }
+}
+setInterval(checkVersion, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+setTimeout(checkVersion, 3000);
+
 /* ============ Routing ============ */
 let current = null;
 function route() {
