@@ -159,8 +159,8 @@ function parseCode(s) {
 const isStaff = () => lsGet('roma.staff.v1', false) === true;
 
 /* ============ Bilder ============ */
-const IMG = { hero: 'img/hero.webp', margherita: 'img/margherita.webp', chef: 'img/chef.webp', interior: 'img/interior.webp', pasta: 'img/pasta.webp', forno: 'img/forno.webp', bruschetta: 'img/bruschetta.webp', steak: 'img/steak.webp', caprese: 'img/caprese.webp', garnelen: 'img/garnelen.webp', tiramisu: 'img/tiramisu.webp' };
-const CATIMG = { vor: 'bruschetta', pizza: 'margherita', nudeln: 'pasta', forno: 'forno', fleisch: 'steak', fisch: 'garnelen', salat: 'caprese', dessert: 'tiramisu' };
+const IMG = { hero: 'img/hero.webp', margherita: 'img/margherita.webp', chef: 'img/chef.webp', interior: 'img/interior.webp', pasta: 'img/pasta.webp', forno: 'img/forno.webp', bruschetta: 'img/bruschetta.webp', steak: 'img/steak.webp', caprese: 'img/caprese.webp', garnelen: 'img/garnelen.webp', tiramisu: 'img/tiramisu.webp', suppe: 'img/suppe.webp', kinder: 'img/kinder.webp', getraenke: 'img/getraenke.webp' };
+const CATIMG = { vor: 'bruschetta', suppe: 'suppe', pizza: 'margherita', nudeln: 'pasta', forno: 'forno', fleisch: 'steak', fisch: 'garnelen', kinder: 'kinder', salat: 'caprese', dessert: 'tiramisu', drinks: 'getraenke' };
 
 /* ============ Warenkorb ============ */
 let cart = lsGet('roma.cart.v1', []).filter(l => BYID[l.id]);
@@ -911,7 +911,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261209l';
+const APP_VERSION = '20261213a';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
