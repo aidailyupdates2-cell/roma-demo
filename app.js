@@ -21,7 +21,9 @@ const fmtTime = ts => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit'
 
 /* Öffnungszeiten (restaurantroma.de): Mo-Fr 11:30-14:30 und 17:00-22:30, Sa-So 11:30-22:30 */
 const ranges = d => { const w = d.getDay(); return (w === 0 || w === 6) ? [[690, 1350]] : [[690, 870], [1020, 1350]]; };
-const slotsFor = d => { const o = []; for (const [a, b] of ranges(d)) for (let m = a; m <= b - 15; m += 15) o.push(m); return o; };
+const DEMO_OPEN = !!(window.ROMA_CONFIG && window.ROMA_CONFIG.demoJederzeit);
+/* Abholzeiten im 15-Minuten-Raster: im Demo-Modus rund um die Uhr, sonst nur innerhalb der Öffnungszeiten */
+const slotsFor = d => { const o = []; if (DEMO_OPEN) { for (let m = 0; m <= 1425; m += 15) o.push(m); return o; } for (const [a, b] of ranges(d)) for (let m = a; m <= b - 15; m += 15) o.push(m); return o; };
 function openState() {
   const d = new Date(), n = nowMin(), r = ranges(d);
   const cur = r.find(([a, b]) => n >= a && n < b);
@@ -383,7 +385,7 @@ function renderSlots() {
   const list = slotList(ui.day, cartOven());
   if (ui.slot && !list.some(s => s.t === ui.slot && s.state !== 'full')) ui.slot = null;
   g.innerHTML = list.length ? list.map(s => `<button class="slot ${s.state}" data-act="slot" data-t="${s.t}" aria-pressed="${ui.slot === s.t}" ${s.state === 'full' ? 'disabled' : ''}><b class="num">${s.t}</b><small>${s.state === 'full' ? 'belegt' : s.state === 'few' ? `noch ${s.left}` : 'frei'}</small></button>`).join('') : `<p class="empty">Für diesen Tag gibt es keine Abholzeiten mehr.</p>`;
-  $('#slothint').textContent = `Frühestens ${Store.cfg().lead} Minuten nach der Bestellung. Letzte Abholung 15 Minuten vor Küchenschluss.`;
+  $('#slothint').textContent = DEMO_OPEN ? `Demo: Bestellung rund um die Uhr möglich, frühestens ${Store.cfg().lead} Minuten nach der Bestellung.` : `Frühestens ${Store.cfg().lead} Minuten nach der Bestellung. Letzte Abholung 15 Minuten vor Küchenschluss.`;
 }
 function submitOrder() {
   const f = ui.form, err = m => { $('#ferr').textContent = m; };
@@ -911,7 +913,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261213a';
+const APP_VERSION = '20261216a';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
