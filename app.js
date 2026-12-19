@@ -138,6 +138,16 @@ const nextNo = date => Store.orders().filter(o => o.date === date).reduce((m, o)
 /* Alle Kanäle in einer Liste. Reihenfolge: nach Abholzeit, vom Team per Pfeil verschiebbar (rank). */
 const CH = { online: 'Online', theke: 'Theke', telefon: 'Telefon', tisch: 'Tisch', lieferando: 'Lieferando' };
 const chOf = o => o.ch || 'online';
+const CH_ICON = (() => {
+  const svg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  return {
+    online: svg('<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/>'),
+    telefon: svg('<path d="M5 4h3.2l1.8 4.6-2.3 1.5a11.5 11.5 0 0 0 6.2 6.2l1.5-2.3L20 15.8V19a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3 6.2 2 2 0 0 1 5 4z"/>'),
+    theke: svg('<path d="M5.5 8.5h13l-1.2 12h-10.6z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>'),
+    tisch: svg('<path d="M7 3v18"/><path d="M4.5 3v5a2.5 2.5 0 0 0 5 0V3"/><path d="M17.5 3c-2.2 2.2-2.2 6.5 0 8.5V21"/>'),
+    lieferando: svg('<circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M8.5 17h7l2-6.5H21"/><path d="M3 7.5h7v5H3z"/><path d="M12 10.5h5.5"/>')
+  };
+})();
 const qKey = o => (o.rank != null ? o.rank : (o.slot ? toMin(o.slot) : -1));
 const qSort = (a, b) => qKey(a) - qKey(b) || a.created - b.created;
 const slotKey = t => hm(Math.floor(toMin(t) / 15) * 15);
@@ -836,7 +846,7 @@ const Kue = {
     const next = { neu: ['In Zubereitung', 'ofen'], ofen: ['Fertig', 'bereit'], bereit: ['Übergeben', 'abgeholt'] }[o.status];
     const mv = ['neu', 'ofen'].includes(o.status) && list && list.length > 1 ? `<span class="mv"><button data-act="mv" data-id="${o.id}" data-d="-1" aria-label="Nach vorne" ${i === 0 ? 'disabled' : ''}>▲</button><button data-act="mv" data-id="${o.id}" data-d="1" aria-label="Nach hinten" ${i === list.length - 1 ? 'disabled' : ''}>▼</button></span>` : '';
     return `<article class="oc s-${o.status} ${late ? 'late' : ''}"><div class="h"><span class="t">${o.slot || 'Zeit?'}</span><span class="c num">${codeOf(o)}${late ? '<span class="tag late">überfällig</span>' : ''}${o.demo ? '<span class="tag">Demo</span>' : ''}</span>${mv}</div>
-    <div class="chl"><span class="tag ch ch-${chOf(o)}">${CH[chOf(o)]}</span>${o.rank != null ? '<span class="hint">verschoben</span>' : ''}</div>
+    <div class="chl"><span class="chb ch-${chOf(o)}">${CH_ICON[chOf(o)]}${CH[chOf(o)]}</span>${o.rank != null ? '<span class="hint">verschoben</span>' : ''}</div>
     <div class="nm">${esc(o.name)} <span class="hint">${o.oven ? o.oven + ' Ofen' : ''}</span></div>
     <ul>${o.items.map(i => `<li><b>${i.q}×</b> ${esc(i.n)}${i.v ? ' ' + esc(short(i.v)) : ''}${i.o && i.o.length ? `<span class="o"> · ${esc(i.o.join(', '))}</span>` : ''}</li>`).join('')}</ul>
     ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
@@ -1099,7 +1109,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261219h';
+const APP_VERSION = '20261219i';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });

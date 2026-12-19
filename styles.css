@@ -530,3 +530,13 @@ button.rrow:hover{border-color:var(--red)}
 .demosms small{display:block;color:#C9BBA6;font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px}
 .demosms b{letter-spacing:.12em}
 @keyframes smsin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* Kanal gut sichtbar: farbiges Schild mit Icon */
+.chl{margin:4px 0 8px}
+.chb{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 9px;border-radius:999px;font-size:14px;font-weight:700;letter-spacing:.02em;color:#fff;line-height:1}
+.chb svg{flex:none}
+.chb.ch-online{background:#5B3FA0}
+.chb.ch-telefon{background:#2F7A4B}
+.chb.ch-theke{background:#A86B12}
+.chb.ch-tisch{background:#2C6E94}
+.chb.ch-lieferando{background:#D9590B}
