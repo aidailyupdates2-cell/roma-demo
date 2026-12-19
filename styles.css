@@ -458,3 +458,15 @@ button.rrow:hover{border-color:var(--red)}
   .tmore span{color:var(--red);font-size:18px;animation:nudge 1.6s ease-in-out infinite}
 }
 @keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+
+/* Abholzeit: legt das Team in der Küche fest */
+.tpick{background:var(--amber-t);border:1px solid #E7CFA0;border-radius:10px;padding:10px;margin:4px 0 10px}
+.tpl{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6B4709;margin-bottom:8px}
+.tbtns{display:flex;flex-wrap:wrap;gap:6px}
+.tbtn{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-weight:600;font-variant-numeric:tabular-nums}
+.tbtn:hover{border-color:var(--ink)}
+.tbtn.full{color:var(--red);border-color:#E9C3BC;background:var(--red-t)}
+.tin{border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:#fff;font:inherit;min-width:96px}
+.tchange{background:none;border:0;color:var(--soft);font-size:12.5px;text-decoration:underline;padding:0;margin:0 0 8px}
+.otime{margin-top:8px;font-size:1.05rem}
+.otime.wait{color:#6B4709;background:var(--amber-t);border:1px solid #E7CFA0;border-radius:10px;padding:10px 14px;font-size:.98rem}

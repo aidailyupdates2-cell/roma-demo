@@ -133,9 +133,12 @@ function newIds(date, taken) {
 }
 const codeOf = o => o.code || o.id;
 const nextNo = date => Store.orders().filter(o => o.date === date).reduce((m, o) => Math.max(m, o.no || 0), 0) + 1;
+/* Abholzeit legt das Team fest. Ohne Zeit = "offen". Auslastung wird je 15-Minuten-Fenster gezählt. */
+const slotKey = t => hm(Math.floor(toMin(t) / 15) * 15);
+const when = o => o.slot ? dayLabel(o.date) + ', ' + o.slot + ' Uhr' : 'Zeit wird festgelegt';
 function loadMap(date) {
   const L = {};
-  Store.orders().forEach(o => { if (o.date === date && o.status !== 'storniert') { const s = L[o.slot] || (L[o.slot] = { n: 0, oven: 0 }); s.n++; s.oven += o.oven || 0; } });
+  Store.orders().forEach(o => { if (o.date === date && o.status !== 'storniert' && o.slot) { const k = slotKey(o.slot), s = L[k] || (L[k] = { n: 0, oven: 0 }); s.n++; s.oven += o.oven || 0; } });
   return L;
 }
 const fits = (l, ov) => { const c = Store.cfg(); return l.n < c.cap && (l.oven + ov <= c.oven || l.oven === 0); };
@@ -195,7 +198,7 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 const utf8 = s => unescape(encodeURIComponent(s));
 const longDate = ds => { const d = dateOf(ds); return `${WD[d.getDay()].slice(0, 2)} ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`; };
 function qrText(o) {
-  const lines = [`ROMA Bestellung ${codeOf(o)}`, `Abholung ${longDate(o.date)}, ${o.slot} Uhr`, `Name: ${o.name}`, '--------'];
+  const lines = [`ROMA Bestellung ${codeOf(o)}`, `Abholung ${longDate(o.date)}, ${o.slot ? o.slot + ' Uhr' : 'Zeit legt das Restaurant fest'}`, `Name: ${o.name}`, '--------'];
   const items = o.items.slice(0, 12);
   items.forEach(i => lines.push(`${i.q}x ${i.nr ? i.nr + ' ' : ''}${i.n}${i.v ? ' (' + short(i.v) + ')' : ''}${i.o && i.o.length ? ', ' + i.o.join(', ') : ''}: ${eur(i.p * i.q)}`));
   if (o.items.length > items.length) lines.push(`+ ${o.items.length - items.length} weitere Positionen`);
@@ -231,12 +234,12 @@ function guestHTML() {
     <div>
       <span class="eyebrow">Holzofen · Bad Nauheim</span>
       <h1>Willkommen im <em>Pizza-Himmel</em></h1>
-      <p class="lead">Ehrlich und geschmackvoll: Pizza direkt auf Stein aus dem Holzofen gebacken. Online bestellen, Abholzeit wählen und vor Ort einfach den QR-Code zeigen.</p>
+      <p class="lead">Ehrlich und geschmackvoll: Pizza direkt auf Stein aus dem Holzofen gebacken. Online bestellen, wir sagen dir die Abholzeit, und vor Ort zeigst du einfach den QR-Code.</p>
       <div class="cta"><button class="btn big" data-act="scroll" data-to="menu">Jetzt bestellen</button><button class="btn line-light big" data-act="scroll" data-to="abholung">So funktioniert’s</button></div>
     </div>
     <aside class="hcard" aria-label="Heute">
       <div class="row"><span class="dot" id="odot" style="margin-top:7px"></span><div><small>Heute</small><b id="openTxt"></b></div></div>
-      <hr><div><small>Nächste freie Abholzeit</small><b id="nextSlot" class="num">wird geladen …</b></div>
+      <hr><div><small>Abholzeit</small><b>Legen wir nach deiner Bestellung fest</b></div>
       <hr><div><small>Abholung</small><b>Hauptstraße 6, Bad Nauheim</b></div>
     </aside>
   </div>
@@ -255,7 +258,7 @@ function guestHTML() {
     <h2 style="font-size:clamp(2.1rem,4.4vw,3.4rem);margin-top:12px">Bestellen, kommen, QR-Code zeigen</h2>
     <ol class="steps">
       <li><span class="n">1</span><div><h3>Gerichte wählen</h3><p>Die komplette Speisekarte mit Größen und Extras, alle Speisen auch zum Mitnehmen.</p></div></li>
-      <li><span class="n">2</span><div><h3>Abholzeit buchen</h3><p>Du wählst ein freies 15-Minuten-Fenster. So bleibt der Ofen auch zur Stoßzeit im Takt und deine Pizza kommt heiß aus dem Ofen.</p></div></li>
+      <li><span class="n">2</span><div><h3>Abholzeit von uns</h3><p>Wir nehmen deine Bestellung an und legen die Abholzeit fest. Du siehst sie sofort auf deiner Bestellseite.</p></div></li>
       <li><span class="n">3</span><div><h3>QR-Code zeigen</h3><p>Dein QR-Code enthält deine komplette Bestellung: Name, Abholzeit, Gerichte und Betrag. Wir scannen ihn mit dem Handy, sehen sofort, was du bestellt hast, und geben dir deine Bestellung.</p></div></li>
     </ol>
   </div>
@@ -359,18 +362,15 @@ function renderDrawer() {
         const it = BYID[l.id], sub = [short(it.sizes[l.vi]), ...l.o].filter(Boolean).join(' · ');
         return `<div class="line"><b>${it.nr ? it.nr + '. ' : ''}${esc(it.name)}</b><span class="lt num">${eur(unit(l) * l.q)}</span><small>${esc(sub)}</small><span></span><div class="qty"><button data-act="qty" data-i="${i}" data-d="-1" aria-label="Weniger">−</button><span class="num">${l.q}</span><button data-act="qty" data-i="${i}" data-d="1" aria-label="Mehr">+</button></div><button class="rm" data-act="rm" data-i="${i}">Entfernen</button></div>`;
       }).join('');
-    df.innerHTML = `<div class="tot"><span>Zwischensumme</span><b class="num">${eur(cartTotal())}</b></div><button class="btn block big" data-act="next" ${c.paused ? 'disabled' : ''}>Weiter zur Abholzeit</button>`;
+    df.innerHTML = `<div class="tot"><span>Zwischensumme</span><b class="num">${eur(cartTotal())}</b></div><button class="btn block big" data-act="next" ${c.paused ? 'disabled' : ''}>Weiter</button>`;
   } else {
-    dh.textContent = 'Abholzeit & Kontakt';
-    if (!ui.day) ui.day = defaultDay();
-    db.innerHTML = `<div class="days" id="days"></div><div class="slotgrid" id="slotgrid"></div><p class="hint" id="slothint"></p>
-      <div style="height:18px"></div>
+    dh.textContent = 'Deine Angaben';
+    db.innerHTML = `<div class="notice" style="background:var(--bg);border-color:var(--line);color:var(--ink)">Die Abholzeit legen wir fest, sobald wir deine Bestellung annehmen. Du siehst sie sofort auf deiner Bestellseite.</div>
       <div class="field"><label for="f-name">Name für die Abholung</label><input id="f-name" data-f="name" autocomplete="name" maxlength="60" value="${esc(ui.form.name)}"></div>
       <div class="field"><label for="f-phone">Telefonnummer für Rückfragen</label><input id="f-phone" data-f="phone" type="tel" autocomplete="tel" maxlength="30" value="${esc(ui.form.phone)}"></div>
       <div class="field"><label for="f-note">Anmerkung (optional)</label><textarea id="f-note" data-f="note" rows="2" maxlength="300">${esc(ui.form.note)}</textarea></div>
       <p class="hint">Bezahlt wird bei Abholung vor Ort. Mit der Bestellung stimmst du der <a href="https://restaurantroma.de/?page_id=1107" target="_blank" rel="noopener">Datenschutzerklärung</a> zu.</p>`;
     df.innerHTML = `<p class="err" id="ferr" role="alert"></p><div class="tot"><span>Gesamt</span><b class="num">${eur(cartTotal())}</b></div><div style="display:flex;gap:10px"><button class="btn ghost" data-act="back">Zurück</button><button class="btn" style="flex:1" data-act="submit">Verbindlich bestellen</button></div>`;
-    renderDays(); renderSlots();
   }
 }
 function renderDays() {
@@ -391,12 +391,10 @@ function submitOrder() {
   const f = ui.form, err = m => { $('#ferr').textContent = m; };
   if (!f.name.trim()) return err('Bitte gib deinen Namen an.');
   if (f.phone.replace(/\D/g, '').length < 6) return err('Bitte gib eine Telefonnummer an, unter der wir dich erreichen.');
-  if (!ui.slot) return err('Bitte wähle eine Abholzeit.');
+  if (!DEMO_OPEN && !slotList(ymd(new Date()), 0).length) return err('Wir haben gerade geschlossen. Online-Bestellungen sind während der Öffnungszeiten möglich.');
   if (Store.cfg().paused) return err('Online-Bestellungen sind gerade pausiert. Bitte ruf uns an: 06032 / 92818 85.');
-  const L = loadMap(ui.day)[ui.slot] || { n: 0, oven: 0 };
-  if (!fits(L, cartOven())) { err('Diese Abholzeit wurde gerade vergeben. Bitte wähle eine andere.'); return renderSlots(); }
   const items = cart.map(l => { const it = BYID[l.id]; return { nr: it.nr, n: it.name, v: it.sizes[l.vi] || '', o: l.o, q: l.q, p: unit(l), ov: it.oven ? 1 : 0 }; });
-  const o = { ...newIds(ui.day), date: ui.day, slot: ui.slot, name: f.name.trim().slice(0, 60), phone: f.phone.trim().slice(0, 30), note: f.note.trim().slice(0, 300), items, total: Math.round(cartTotal() * 100) / 100, oven: cartOven(), status: 'neu', created: Date.now() };
+  const today = ymd(new Date()); const o = { ...newIds(today), date: today, slot: null, name: f.name.trim().slice(0, 60), phone: f.phone.trim().slice(0, 30), note: f.note.trim().slice(0, 300), items, total: Math.round(cartTotal() * 100) / 100, oven: cartOven(), status: 'neu', created: Date.now() };
   const btn = $('[data-act=submit]'); btn.disabled = true; btn.textContent = 'Wird gesendet …';
   const send = (x, n) => Store.put(x).catch(e => {
     Store.dropLocal(x.id);
@@ -429,10 +427,8 @@ const Guest = {
     const txt = p ? 'Online-Bestellung pausiert' : os.txt, on = os.open && !p;
     set('#openTxt', e => { e.textContent = txt; }); set('#htxt', e => { e.textContent = txt; });
     set('#odot', e => e.classList.toggle('off', !on)); set('#hdot', e => e.classList.toggle('off', !on));
-    set('#nextSlot', e => { if (!Store.ready()) return; const ds = defaultDay(), l = slotList(ds, 0).find(s => s.state !== 'full'); e.textContent = l ? `${dayLabel(ds)}, ${l.t} Uhr` : 'keine frei'; });
     const act = mine().map(id => Store.get(id)).filter(o => o && ['neu', 'ofen', 'bereit'].includes(o.status));
     set('#btnTicket', e => { e.hidden = !act.length; e.dataset.id = act.length ? act[0].id : ''; });
-    if (ui.drawer && ui.step === 'slot') { renderDays(); renderSlots(); }
   }
 };
 
@@ -463,13 +459,14 @@ const OrderPage = {
       <div class="otop">
         <span class="eyebrow">Bestellung für ${esc(o.name)}</span>
         <h1>${head}</h1>
+        ${['neu', 'ofen', 'bereit'].includes(o.status) ? (o.slot ? `<p class="otime">Abholung: <b class="num">${when(o)}</b></p>` : `<p class="otime wait">Wir legen gleich deine Abholzeit fest. Sie erscheint hier automatisch.</p>`) : ''}
         ${o.status === 'storniert' ? `<div class="notice">Diese Bestellung wurde storniert. Bei Fragen ruf uns an: 06032 / 92818 85.</div>` : `<div class="prog" aria-label="Status: ${STATUS[o.status]}">${labels.map((l, i) => `<div class="${i < idx ? 'done' : i === idx ? 'cur done' : ''}"><i>${i <= idx ? '✓' : i + 1}</i>${l}</div>`).join('')}</div>`}
       </div>
       <div class="ticket">
         <div class="qr">${qrSvg(qrText(o), 'QR-Code mit den Daten der Bestellung ' + codeOf(o))}</div>
         <div class="code num">${codeOf(o)}</div>
         <div class="hint">Diesen QR-Code bei Abholung zeigen.</div>
-        <div class="meta"><div><small>Abholung</small><b class="num">${dayLabel(o.date)}, ${o.slot} Uhr</b></div><div style="text-align:right"><small>Summe</small><b class="num">${eur(o.total)}</b></div></div>
+        <div class="meta"><div><small>Abholung</small><b class="num">${when(o)}</b></div><div style="text-align:right"><small>Summe</small><b class="num">${eur(o.total)}</b></div></div>
         <button class="tmore" data-act="scroll" data-to="odetails">Bestelldetails ansehen · ${n} ${n === 1 ? 'Artikel' : 'Artikel'} <span aria-hidden="true">↓</span></button>
       </div>
       <div class="odet" id="odetails">
@@ -477,7 +474,7 @@ const OrderPage = {
         <ul class="olist">${o.items.map(i => `<li><span><b>${i.q}×</b> ${esc(i.n)}${i.v ? ' · ' + esc(short(i.v)) : ''}${i.o && i.o.length ? `<small>${esc(i.o.join(', '))}</small>` : ''}</span><span class="num">${eur(i.p * i.q)}</span></li>`).join('')}
         <li class="sum"><span>Summe</span><span class="num">${eur(o.total)}</span></li></ul>
         ${o.note ? `<p class="hint" style="margin-top:12px">Anmerkung: ${esc(o.note)}</p>` : ''}
-        <div class="ometa"><div><small>Abholzeit</small><b class="num">${dayLabel(o.date)}, ${o.slot} Uhr</b></div><div><small>Ort</small><b>Hauptstraße 6, Bad Nauheim</b></div><div><small>Zahlung</small><b>Bei Abholung</b></div></div>
+        <div class="ometa"><div><small>Abholzeit</small><b class="num">${when(o)}</b></div><div><small>Ort</small><b>Hauptstraße 6, Bad Nauheim</b></div><div><small>Zahlung</small><b>Bei Abholung</b></div></div>
         <p class="hint" style="margin-top:16px">Diese Seite aktualisiert sich automatisch. Tipp: Mach einen Screenshot vom QR-Code, dann hast du ihn auch ohne Netz dabei.</p>
         <p style="margin-top:20px"><button class="btn ghost" data-act="home">Weiter zur Speisekarte</button></p>
       </div></div>`;
@@ -640,7 +637,7 @@ const Aus = {
     if (m.length === 1) return { kind: 'order', id: m[0].id }; if (m.length > 1) return { kind: 'list', ids: m.map(o => o.id) };
     return { kind: 'none', q: s };
   },
-  rrow(o) { return `<button class="rrow" data-act="pickorder" data-id="${o.id}"><span class="t num">${o.slot}</span><span><b>${esc(o.name)}</b><small>Code ${codeOf(o)}${o.date !== ymd(new Date()) ? ' · ' + dayLabel(o.date) : ''}</small></span><span class="num">${eur(o.total)}</span></button>`; },
+  rrow(o) { return `<button class="rrow" data-act="pickorder" data-id="${o.id}"><span class="t num">${o.slot || '–'}</span><span><b>${esc(o.name)}</b><small>Code ${codeOf(o)}${o.date !== ymd(new Date()) ? ' · ' + dayLabel(o.date) : ''}</small></span><span class="num">${eur(o.total)}</span></button>`; },
   card(o) {
     const today = ymd(new Date());
     let ban, can = true, label = 'Übergeben';
@@ -649,7 +646,7 @@ const Aus = {
     else if (o.date !== today) { ban = `<div class="banner wait">Diese Bestellung gilt für ${dayLabel(o.date)}, nicht für heute.</div>`; can = false; }
     else if (o.status === 'bereit') ban = `<div class="banner ok">Bereit. Jetzt übergeben.</div>`;
     else { ban = `<div class="banner wait">Noch nicht fertig: ${STATUS[o.status]}.</div>`; label = 'Trotzdem übergeben'; }
-    return `${ban}<div class="bigno"><div><div class="no num">${codeOf(o)}</div><div class="hint">Bestellcode</div></div><div style="text-align:right"><div class="who">${esc(o.name)}</div><div class="hint num">${dayLabel(o.date)}, ${o.slot} Uhr · Tel. ${esc(o.phone)}</div></div></div>
+    return `${ban}<div class="bigno"><div><div class="no num">${codeOf(o)}</div><div class="hint">Bestellcode</div></div><div style="text-align:right"><div class="who">${esc(o.name)}</div><div class="hint num">${when(o)} · Tel. ${esc(o.phone)}</div></div></div>
     <ul class="check">${o.items.map((i, k) => `<li><label><input type="checkbox" data-chk="${o.id}:${k}" ${checked.has(o.id + ':' + k) ? 'checked' : ''}><span><b>${i.q}×</b> ${esc(i.n)}${i.v ? ' · ' + esc(short(i.v)) : ''}${i.o && i.o.length ? `<span class="o">${esc(i.o.join(', '))}</span>` : ''}</span></label></li>`).join('')}</ul>
     ${o.note ? `<div class="notice">Anmerkung: ${esc(o.note)}</div>` : ''}
     <div class="pay"><span>Zu kassieren</span><b class="num">${eur(o.total)}</b></div>
@@ -662,12 +659,12 @@ const Aus = {
     else if (r.kind === 'none') res.innerHTML = `<div class="banner bad">Keine Bestellung gefunden für „${esc(r.q)}“.</div>`;
     else if (r.kind === 'list') res.innerHTML = `<p class="hint" style="margin-bottom:10px">Mehrere Treffer, bitte wählen:</p>` + r.ids.map(id => Store.get(id)).filter(Boolean).map(o => this.rrow(o)).join('');
     else { const o = Store.get(r.id); res.innerHTML = o ? this.card(o) : (Store.ready() ? `<div class="banner bad">Bestellung ${esc(r.id)} nicht gefunden.</div>` : `<p class="hint">Bestellung wird geladen …</p>`); }
-    const ready = all.filter(o => o.status === 'bereit').sort((a, b) => a.slot.localeCompare(b.slot) || a.created - b.created);
+    const ready = all.filter(o => o.status === 'bereit').sort((a, b) => (a.slot || '').localeCompare(b.slot || '') || a.created - b.created);
     $('#rcount').textContent = ready.length;
     $('#rlist').innerHTML = ready.length ? ready.slice(0, 40).map(o => this.rrow(o)).join('') : `<p class="hint">Nichts wartet gerade auf Abholung.</p>`;
     const done = all.filter(o => o.status === 'abgeholt').sort((a, b) => (b.done || 0) - (a.done || 0));
     $('#lcount').textContent = done.length;
-    $('#llist').innerHTML = done.length ? done.map(o => `<button class="rrow done" data-act="pickorder" data-id="${o.id}"><span class="t num">${o.slot}</span><span><b>${esc(o.name)}</b><small>Code ${codeOf(o)}${o.done ? ' · abgeholt ' + fmtTime(o.done) + ' Uhr' : ''}</small></span><span class="num">${eur(o.total)}</span></button>`).join('') : `<p class="hint">Noch nichts übergeben.</p>`;
+    $('#llist').innerHTML = done.length ? done.map(o => `<button class="rrow done" data-act="pickorder" data-id="${o.id}"><span class="t num">${o.slot || '–'}</span><span><b>${esc(o.name)}</b><small>Code ${codeOf(o)}${o.done ? ' · abgeholt ' + fmtTime(o.done) + ' Uhr' : ''}</small></span><span class="num">${eur(o.total)}</span></button>`).join('') : `<p class="hint">Noch nichts übergeben.</p>`;
   }
 };
 
@@ -701,6 +698,7 @@ function demoOrders(count, spread) {
     const o = { ...newIds(today, taken), date: today, slot: hm(m), name: pick(NAMES) + ' ' + pick(SUR), phone: '0000 000000', note: Math.random() < .12 ? pick(['ohne Zwiebeln', 'bitte gut durchgebacken', 'Pizza in 8 Stücke schneiden', 'Besteck dazu']) : '', items, total: Math.round(items.reduce((s, i) => s + i.p * i.q, 0) * 100) / 100, oven: items.reduce((s, i) => s + i.ov * i.q, 0), status, created: Date.now() - Math.floor(Math.random() * 90) * 60000, demo: true };
     if (status === 'abgeholt') o.done = Date.now() - Math.floor(Math.random() * 60) * 60000;
     const l = L[o.slot] || (L[o.slot] = { n: 0, oven: 0 }); l.n++; l.oven += o.oven;
+    if (o.status === 'neu' && diff >= 30 && Math.random() < .5) o.slot = null;
     out.push(o);
   }
   return out;
@@ -738,7 +736,7 @@ const Kue = {
       <details><summary>Einstellungen</summary><div class="in">
         <div class="field"><label for="c-cap">Bestellungen je 15 Min.</label><input id="c-cap" type="number" min="1" max="60" value="${c.cap}" data-cfg="cap"></div>
         <div class="field"><label for="c-oven">Ofen-Positionen je 15 Min.</label><input id="c-oven" type="number" min="1" max="80" value="${c.oven}" data-cfg="oven"></div>
-        <div class="field"><label for="c-lead">Vorlauf in Minuten</label><input id="c-lead" type="number" min="0" max="120" value="${c.lead}" data-cfg="lead"></div>
+        <div class="field"><label for="c-lead">Erster Zeitvorschlag (Minuten ab jetzt)</label><input id="c-lead" type="number" min="0" max="120" value="${c.lead}" data-cfg="lead"></div>
         <p class="hint" style="max-width:36em">Ofen-Positionen zählen Pizza, überbackene Nudeln und weitere Holzofen-Gerichte. Ist ein Fenster voll, können Gäste es nicht mehr wählen.</p></div></details>
       <details><summary>Team-PIN ändern</summary><div class="in">
         <div class="field"><label for="c-pin">Neue PIN (4 bis 8 Ziffern)</label><input id="c-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></div>
@@ -755,16 +753,22 @@ const Kue = {
   },
   unmount() { clearInterval(this.timer); },
   card(o) {
-    const late = ['neu', 'ofen'].includes(o.status) && o.date === ymd(new Date()) && toMin(o.slot) < nowMin() - 5;
+    const late = ['neu', 'ofen'].includes(o.status) && o.date === ymd(new Date()) && o.slot && toMin(o.slot) < nowMin() - 5;
     const next = { neu: ['In Zubereitung', 'ofen'], ofen: ['Fertig', 'bereit'], bereit: ['Übergeben', 'abgeholt'] }[o.status];
-    return `<article class="oc s-${o.status} ${late ? 'late' : ''}"><div class="h"><span class="t">${o.slot}</span><span class="c num">${codeOf(o)}${late ? '<span class="tag late">überfällig</span>' : ''}${o.demo ? '<span class="tag">Demo</span>' : ''}</span></div>
+    return `<article class="oc s-${o.status} ${late ? 'late' : ''}"><div class="h"><span class="t">${o.slot || 'Zeit?'}</span><span class="c num">${codeOf(o)}${late ? '<span class="tag late">überfällig</span>' : ''}${o.demo ? '<span class="tag">Demo</span>' : ''}</span></div>
     <div class="nm">${esc(o.name)} <span class="hint">${o.oven ? o.oven + ' Ofen' : ''}</span></div>
     <ul>${o.items.map(i => `<li><b>${i.q}×</b> ${esc(i.n)}${i.v ? ' ' + esc(short(i.v)) : ''}${i.o && i.o.length ? `<span class="o"> · ${esc(i.o.join(', '))}</span>` : ''}</li>`).join('')}</ul>
     ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
+    ${!o.slot && o.status === 'neu' ? this.timePick(o) : (o.slot && ['neu', 'ofen'].includes(o.status) ? `<button class="tchange" data-act="cleartime" data-id="${o.id}">Abholzeit ändern</button>` : '')}
     <div class="act"><button class="btn small ${o.status === 'bereit' ? 'ok' : ''}" data-act="adv" data-id="${o.id}" data-to="${next[1]}">${next[0]}</button><button class="stor" data-act="stor" data-id="${o.id}">Storno</button></div></article>`;
   },
+  timePick(o) {
+    const nm = nowMin(), L = loadMap(ymd(new Date()));
+    const ld = Store.cfg().lead || 20, opts = [ld, ld + 5, ld + 10, ld + 20, ld + 35].map(d => Math.ceil((nm + d) / 5) * 5).filter(m => m < 1440);
+    return `<div class="tpick"><div class="tpl">Abholzeit festlegen</div><div class="tbtns">${opts.map(m => { const t = hm(m), l = L[slotKey(t)] || { n: 0, oven: 0 }, full = !fits(l, o.oven || 0); return `<button class="tbtn ${full ? 'full' : ''}" data-act="settime" data-id="${o.id}" data-t="${t}"${full ? ' title="Zeitfenster ist schon voll"' : ''}>${t}</button>`; }).join('')}<input class="tin" type="time" step="300" aria-label="Andere Abholzeit" data-settime="${o.id}"></div></div>`;
+  },
   doneCard(o) {
-    return `<article class="oc s-abgeholt"><div class="h"><span class="t">${o.slot}</span><span class="c num">${codeOf(o)}${o.demo ? '<span class="tag">Demo</span>' : ''}</span></div>
+    return `<article class="oc s-abgeholt"><div class="h"><span class="t">${o.slot || 'Zeit?'}</span><span class="c num">${codeOf(o)}${o.demo ? '<span class="tag">Demo</span>' : ''}</span></div>
     <div class="nm">${esc(o.name)} <span class="hint num">${eur(o.total)}</span></div>
     <div class="hint">${o.done ? 'Abgeholt um ' + fmtTime(o.done) + ' Uhr' : 'Abgeholt'} · ${o.items.reduce((n, i) => n + i.q, 0)} Artikel</div>
     <div class="act" style="margin-top:8px"><button class="stor" data-act="undo" data-id="${o.id}">Rückgängig</button></div></article>`;
@@ -773,9 +777,9 @@ const Kue = {
     if (!$('#board')) return;
     const c = Store.cfg(), today = ymd(new Date()), nm = nowMin();
     const all = Store.orders(), td = all.filter(o => o.date === today && o.status !== 'storniert'), later = all.filter(o => o.date > today && o.status !== 'storniert').length;
-    const by = s => td.filter(o => o.status === s).sort((a, b) => a.slot.localeCompare(b.slot) || a.created - b.created);
+    const by = s => td.filter(o => o.status === s).sort((a, b) => (a.slot || '').localeCompare(b.slot || '') || a.created - b.created);
     const neu = by('neu'), ofen = by('ofen'), bereit = by('bereit'), done = by('abgeholt');
-    const late = neu.concat(ofen).filter(o => toMin(o.slot) < nm - 5).length;
+    const late = neu.concat(ofen).filter(o => o.slot && toMin(o.slot) < nm - 5).length;
     const rev = td.reduce((s, o) => s + o.total, 0);
     const sp = $('#spause'); sp.setAttribute('aria-pressed', c.paused); sp.textContent = c.paused ? 'Annahme pausiert, tippen zum Öffnen' : 'Bestellannahme pausieren';
     $('#tiles').innerHTML = `
@@ -854,6 +858,8 @@ const ACT = {
   /* Team */
   tab(b) { location.hash = b.dataset.t; },
   logout() { lsSet('roma.staff.v1', false); location.hash = ''; },
+  settime(b) { Store.patch(b.dataset.id, { slot: b.dataset.t }); toast('Abholzeit ' + b.dataset.t + ' Uhr festgelegt'); },
+  cleartime(b) { Store.patch(b.dataset.id, { slot: null }); },
   undo(b) {
     if (b.dataset.armed) { Store.patch(b.dataset.id, { status: 'bereit', done: null }); return; }
     b.dataset.armed = '1'; b.textContent = 'Zurück zu „Bereit“?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Rückgängig'; } }, 3000);
@@ -905,6 +911,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.settime && /^\d{2}:\d{2}$/.test(t.value)) { Store.patch(t.dataset.settime, { slot: t.value }); toast('Abholzeit ' + t.value + ' Uhr festgelegt'); }
   if (t.dataset.chk) { if (t.checked) checked.add(t.dataset.chk); else checked.delete(t.dataset.chk); }
   if (t.dataset.cfg) { const v = Math.max(+t.min || 0, Math.min(+t.max || 999, Math.round(+t.value) || 0)); t.value = v; Store.setCfg({ [t.dataset.cfg]: v }); }
 });
@@ -913,7 +920,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261216a';
+const APP_VERSION = '20261219a';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
@@ -956,7 +963,7 @@ const Notifier = {
       if (fresh.length) {
         if (soundOn()) beep();
         const o = Store.get(fresh[0]);
-        toast(fresh.length > 1 ? `${fresh.length} neue Bestellungen` : `Neue Bestellung ${codeOf(o)} · ${o.slot} Uhr`);
+        toast(fresh.length > 1 ? `${fresh.length} neue Bestellungen` : `Neue Bestellung ${codeOf(o)}${o.slot ? ' · ' + o.slot + ' Uhr' : ' · Abholzeit festlegen'}`);
       }
     }
     this.seen = ids;
