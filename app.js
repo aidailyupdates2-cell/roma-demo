@@ -141,7 +141,7 @@ const chOf = o => o.ch || 'online';
 const qKey = o => (o.rank != null ? o.rank : (o.slot ? toMin(o.slot) : -1));
 const qSort = (a, b) => qKey(a) - qKey(b) || a.created - b.created;
 const slotKey = t => hm(Math.floor(toMin(t) / 15) * 15);
-const when = o => o.slot ? dayLabel(o.date) + ', ' + o.slot + ' Uhr' : 'Zeit wird festgelegt';
+const when = o => o.slot ? dayLabel(o.date) + ', ' + o.slot + ' Uhr' : 'wird ermittelt';
 function loadMap(date) {
   const L = {};
   Store.orders().forEach(o => { if (o.date === date && o.status !== 'storniert' && o.slot) { const k = slotKey(o.slot), s = L[k] || (L[k] = { n: 0, oven: 0 }); s.n++; s.oven += o.oven || 0; } });
@@ -524,7 +524,7 @@ const OrderPage = {
       <div class="otop">
         <span class="eyebrow">Bestellung für ${esc(o.name)}</span>
         <h1>${head}</h1>
-        ${['neu', 'ofen', 'bereit'].includes(o.status) ? (o.slot ? `<p class="otime">Abholung: <b class="num">${when(o)}</b></p>` : `<p class="otime wait">Wir legen gleich deine Abholzeit fest. Sie erscheint hier automatisch.</p>`) : ''}
+        ${['neu', 'ofen', 'bereit'].includes(o.status) ? (o.slot ? `<p class="otime">Abholung: <b class="num">${when(o)}</b></p>` : `<p class="otime wait">Abholzeit wird ermittelt …</p>`) : ''}
         ${o.status === 'storniert' ? `<div class="notice">Diese Bestellung wurde storniert. Bei Fragen ruf uns an: 06032 / 92818 85.</div>` : `<div class="prog" aria-label="Status: ${STATUS[o.status]}">${labels.map((l, i) => `<div class="${i < idx ? 'done' : i === idx ? 'cur done' : ''}"><i>${i <= idx ? '✓' : i + 1}</i>${l}</div>`).join('')}</div>`}
       </div>
       <div class="ticket">
@@ -1088,7 +1088,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261219c';
+const APP_VERSION = '20261219d';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
