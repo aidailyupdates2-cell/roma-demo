@@ -540,3 +540,17 @@ button.rrow:hover{border-color:var(--red)}
 .chb.ch-theke{background:#A86B12}
 .chb.ch-tisch{background:#2C6E94}
 .chb.ch-lieferando{background:#D9590B}
+
+/* Team-Bereich und Uhrzeiten: kräftige, gut lesbare Grotesk statt Bodoni */
+.oc .t,.tile b,.bigno .no,.pay b,.rrow .t,.scanbox label,.col h3,.load h3,.qe-h h2,.otime b{font-family:var(--f-body);font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.oc .t{font-size:1.75rem}
+.oc .c{font-size:13.5px;font-weight:700;color:var(--soft);letter-spacing:.08em}
+.oc .nm{font-weight:700}
+.col h3{font-size:1.15rem}
+.load h3{font-size:1.1rem}
+.qe-h h2{font-size:1.35rem}
+.tile b{font-size:1.9rem}
+.bigno .no{font-size:3.3rem;letter-spacing:.04em}
+.rrow .t{font-size:1.15rem}
+.scanbox label{font-size:1.45rem}
+.otime b{font-size:clamp(1.9rem,6vw,2.4rem)}
