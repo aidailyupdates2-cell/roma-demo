@@ -535,7 +535,7 @@ const OrderPage = {
       <div class="otop">
         <span class="eyebrow">Bestellung für ${esc(o.name)}</span>
         <h1>${head}</h1>
-        ${['neu', 'ofen', 'bereit'].includes(o.status) ? (o.slot ? `<p class="otime">Abholung: <b class="num">${when(o)}</b></p>` : `<p class="otime wait">Abholzeit wird ermittelt …</p>`) : ''}
+        ${['neu', 'ofen', 'bereit'].includes(o.status) ? (o.slot ? `<div class="otime"><small>Deine Abholzeit</small><b class="num">${o.slot} Uhr</b><span>${dayLabel(o.date)}</span></div>` : `<div class="otime wait"><small>Deine Abholzeit</small><b><i class="dot"></i>wird ermittelt …</b></div>`) : ''}
         ${o.status === 'storniert' ? `<div class="notice">Diese Bestellung wurde storniert. Bei Fragen ruf uns an: 06032 / 92818 85.</div>` : `<div class="prog" aria-label="Status: ${STATUS[o.status]}">${labels.map((l, i) => `<div class="${i < idx ? 'done' : i === idx ? 'cur done' : ''}"><i>${i <= idx ? '✓' : i + 1}</i>${l}</div>`).join('')}</div>`}
       </div>
       <div class="ticket">
@@ -1099,7 +1099,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261219e';
+const APP_VERSION = '20261219f';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
