@@ -50,7 +50,7 @@ const Store = (() => {
       cfg = { ...DEF, ...lsGet(LC, {}) };
       ready = true; emit(); return;
     }
-    sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: false } });
+    sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { persistSession: true, storageKey: 'roma.auth.v1', autoRefreshToken: true } });
     mode = 'geteilt';
     sb.channel('roma-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: T_O }, p => {
@@ -105,6 +105,7 @@ const Store = (() => {
     saveLocal(); return Promise.resolve();
   }
   return {
+    auth: () => (sb ? sb.auth : null),
     init, put, putMany, patch, dropMany, setCfg, dropLocal,
     orders: () => Array.from(orders.values()), get: id => orders.get(id), cfg: () => cfg, mode: () => mode, ready: () => ready,
     subscribe: f => { subs.add(f); return () => subs.delete(f); }
@@ -188,6 +189,64 @@ function addLine(id, vi, o, q) {
 
 /* ============ UI-Zustand ============ */
 const ui = { cat: 'pizza', q: '', sheet: null, drawer: false, step: 'cart', day: null, slot: null, form: { name: '', phone: '', note: '' } };
+
+/* ============ Telefonnummer per SMS-Code bestätigen (Supabase Auth, SMS über Twilio) ============ */
+const SMS_ON = () => !!(Store.auth() && (window.ROMA_CONFIG || {}).smsOtp !== false);
+const e164 = v => {
+  let d = String(v || '').replace(/[^\d+]/g, '');
+  if (d.startsWith('00')) d = '+' + d.slice(2); else if (d.startsWith('0')) d = '+49' + d.slice(1); else if (d && !d.startsWith('+')) d = '+49' + d;
+  return /^\+[1-9]\d{7,14}$/.test(d) ? d : null;
+};
+const digits = v => String(v || '').replace(/\D/g, '');
+const otp = { sentTo: null, verified: null, busy: false, wait: 0, msg: '', bad: false, timer: null };
+async function otpSession() {
+  if (!SMS_ON()) return;
+  try { const { data } = await Store.auth().getSession(); const ph = data && data.session && data.session.user && data.session.user.phone; if (ph) otp.verified = '+' + digits(ph); } catch (e) { /* ohne Sitzung */ }
+}
+const otpMsg = (m, bad) => { otp.msg = m; otp.bad = !!bad; renderOtp(); };
+function otpError(e) {
+  const t = String((e && (e.message || e.msg)) || '').toLowerCase(), st = e && e.status;
+  if (st === 429 || /rate|too many|seconds/.test(t)) return 'Zu viele Versuche. Bitte warte eine Minute und versuch es erneut.';
+  if (/expired|invalid|token/.test(t)) return 'Der Code stimmt nicht oder ist abgelaufen.';
+  if (/provider|disabled|not enabled|unsupported/.test(t)) return 'Der SMS-Versand ist noch nicht eingerichtet. Bitte ruf uns an: 06032 / 92818 85.';
+  if (/phone/.test(t)) return 'Diese Telefonnummer können wir nicht prüfen. Bitte im Format 0151 2345678 eingeben.';
+  return 'Das hat nicht geklappt. Bitte versuch es erneut.';
+}
+async function sendOtp() {
+  const ph = e164(ui.form.phone);
+  if (!ph) return otpMsg('Bitte gib eine gültige Handynummer ein, zum Beispiel 0151 2345678.', true);
+  if (otp.busy || otp.wait) return;
+  otp.busy = true; otpMsg('SMS wird gesendet …');
+  const { error } = await Store.auth().signInWithOtp({ phone: ph });
+  otp.busy = false;
+  if (error) return otpMsg(otpError(error), true);
+  otp.sentTo = ph; otp.wait = 30;
+  clearInterval(otp.timer); otp.timer = setInterval(() => { otp.wait = Math.max(0, otp.wait - 1); if (!otp.wait) clearInterval(otp.timer); const b = $('[data-act=otpsend]'); if (b) b.textContent = otp.wait ? `Erneut senden (${otp.wait} s)` : 'Code erneut senden'; if (b) b.disabled = !!otp.wait; }, 1000);
+  otpMsg(`Wir haben dir einen 6-stelligen Code an ${ph} geschickt.`);
+  const c = $('#f-code'); if (c) c.focus();
+}
+async function verifyOtp(code) {
+  if (otp.busy || !otp.sentTo) return;
+  otp.busy = true; otpMsg('Code wird geprüft …');
+  const { data, error } = await Store.auth().verifyOtp({ phone: otp.sentTo, token: code, type: 'sms' });
+  otp.busy = false;
+  if (error || !data || !data.session) { const c = $('#f-code'); if (c) c.value = ''; return otpMsg(otpError(error || { message: 'invalid' }), true); }
+  otp.verified = otp.sentTo; otp.sentTo = null; clearInterval(otp.timer); otp.wait = 0;
+  ui.form.phone = otp.verified; otpMsg('');
+  const f = $('#f-phone'); if (f) f.value = otp.verified;
+  const sb = $('[data-act=submit]'); if (sb) sb.disabled = false;
+}
+function otpOk() { return !SMS_ON() || (otp.verified && otp.verified === e164(ui.form.phone)); }
+function renderOtp() {
+  const box = $('#otpbox'); if (!box) return;
+  const sub = $('[data-act=submit]'); if (sub && !otp.busy) sub.disabled = !otpOk();
+  if (!SMS_ON()) { box.innerHTML = ''; return; }
+  if (otpOk()) { box.innerHTML = `<p class="otpok">✓ Telefonnummer bestätigt</p>`; return; }
+  const sent = otp.sentTo && otp.sentTo === e164(ui.form.phone);
+  box.innerHTML = `${sent ? `<div class="field otpcode"><label for="f-code">Code aus der SMS</label><input id="f-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6 Ziffern"></div>` : ''}
+    <button class="btn ghost small" type="button" data-act="otpsend" ${otp.busy || otp.wait ? 'disabled' : ''}>${sent ? (otp.wait ? `Erneut senden (${otp.wait} s)` : 'Code erneut senden') : 'Code per SMS senden'}</button>
+    ${otp.msg ? `<p class="hint ${otp.bad ? 'err' : ''}" role="status">${esc(otp.msg)}</p>` : ''}`;
+}
 const mine = () => lsGet('roma.mine.v1', []);
 const remember = id => lsSet('roma.mine.v1', [id].concat(mine().filter(x => x !== id)).slice(0, 12));
 let toastTimer;
@@ -366,11 +425,13 @@ function renderDrawer() {
   } else {
     dh.textContent = 'Deine Angaben';
     db.innerHTML = `<div class="notice" style="background:var(--bg);border-color:var(--line);color:var(--ink)">Die Abholzeit legen wir fest, sobald wir deine Bestellung annehmen. Du siehst sie sofort auf deiner Bestellseite.</div>
-      <div class="field"><label for="f-name">Name für die Abholung</label><input id="f-name" data-f="name" autocomplete="name" maxlength="60" value="${esc(ui.form.name)}"></div>
-      <div class="field"><label for="f-phone">Telefonnummer für Rückfragen</label><input id="f-phone" data-f="phone" type="tel" autocomplete="tel" maxlength="30" value="${esc(ui.form.phone)}"></div>
+      <div class="field"><label for="f-name">Name (optional)</label><input id="f-name" data-f="name" autocomplete="name" maxlength="60" value="${esc(ui.form.name)}"></div>
+      <div class="field"><label for="f-phone">Handynummer${SMS_ON() ? ', wird per SMS-Code bestätigt' : ''}</label><input id="f-phone" data-f="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="0151 2345678" value="${esc(ui.form.phone)}"></div>
+      <div id="otpbox" class="otpbox"></div>
       <div class="field"><label for="f-note">Anmerkung (optional)</label><textarea id="f-note" data-f="note" rows="2" maxlength="300">${esc(ui.form.note)}</textarea></div>
       <p class="hint">Bezahlt wird bei Abholung vor Ort. Mit der Bestellung stimmst du der <a href="https://restaurantroma.de/?page_id=1107" target="_blank" rel="noopener">Datenschutzerklärung</a> zu.</p>`;
     df.innerHTML = `<p class="err" id="ferr" role="alert"></p><div class="tot"><span>Gesamt</span><b class="num">${eur(cartTotal())}</b></div><div style="display:flex;gap:10px"><button class="btn ghost" data-act="back">Zurück</button><button class="btn" style="flex:1" data-act="submit">Verbindlich bestellen</button></div>`;
+    renderOtp(); otpSession().then(renderOtp);
   }
 }
 function renderDays() {
@@ -389,12 +450,11 @@ function renderSlots() {
 }
 function submitOrder() {
   const f = ui.form, err = m => { $('#ferr').textContent = m; };
-  if (!f.name.trim()) return err('Bitte gib deinen Namen an.');
-  if (f.phone.replace(/\D/g, '').length < 6) return err('Bitte gib eine Telefonnummer an, unter der wir dich erreichen.');
+  if (SMS_ON() ? !otpOk() : digits(f.phone).length < 6) return err(SMS_ON() ? 'Bitte bestätige zuerst deine Handynummer mit dem SMS-Code.' : 'Bitte gib eine Telefonnummer an, unter der wir dich erreichen.');
   if (!DEMO_OPEN && !slotList(ymd(new Date()), 0).length) return err('Wir haben gerade geschlossen. Online-Bestellungen sind während der Öffnungszeiten möglich.');
   if (Store.cfg().paused) return err('Online-Bestellungen sind gerade pausiert. Bitte ruf uns an: 06032 / 92818 85.');
   const items = cart.map(l => { const it = BYID[l.id]; return { nr: it.nr, n: it.name, v: it.sizes[l.vi] || '', o: l.o, q: l.q, p: unit(l), ov: it.oven ? 1 : 0 }; });
-  const today = ymd(new Date()); const o = { ...newIds(today), date: today, slot: null, name: f.name.trim().slice(0, 60), phone: f.phone.trim().slice(0, 30), note: f.note.trim().slice(0, 300), items, total: Math.round(cartTotal() * 100) / 100, oven: cartOven(), status: 'neu', created: Date.now() };
+  const today = ymd(new Date()); const o = { ...newIds(today), date: today, slot: null, name: f.name.trim().slice(0, 60) || 'Gast', phone: (SMS_ON() ? otp.verified : f.phone.trim()).slice(0, 30), verified: SMS_ON(), note: f.note.trim().slice(0, 300), items, total: Math.round(cartTotal() * 100) / 100, oven: cartOven(), status: 'neu', created: Date.now() };
   const btn = $('[data-act=submit]'); btn.disabled = true; btn.textContent = 'Wird gesendet …';
   const send = (x, n) => Store.put(x).catch(e => {
     Store.dropLocal(x.id);
@@ -855,6 +915,7 @@ const ACT = {
   day(b) { ui.day = b.dataset.d; ui.slot = null; renderDays(); renderSlots(); },
   slot(b) { ui.slot = b.dataset.t; renderSlots(); $('#ferr').textContent = ''; },
   submit() { submitOrder(); },
+  otpsend() { sendOtp(); },
   /* Team */
   tab(b) { location.hash = b.dataset.t; },
   logout() { lsSet('roma.staff.v1', false); location.hash = ''; },
@@ -906,7 +967,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.dataset.f) ui.form[t.dataset.f] = t.value;
+  if (t.dataset.f) { ui.form[t.dataset.f] = t.value; if (t.dataset.f === 'phone') renderOtp(); }
+  if (t.id === 'f-code') { t.value = digits(t.value).slice(0, 6); if (t.value.length === 6) verifyOtp(t.value); }
   else if (t.id === 'q') { ui.q = t.value; renderCats(); renderMenu(); }
 });
 document.addEventListener('change', e => {
@@ -920,7 +982,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261219a';
+const APP_VERSION = '20261219b';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });

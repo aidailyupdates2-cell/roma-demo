@@ -470,3 +470,11 @@ button.rrow:hover{border-color:var(--red)}
 .tchange{background:none;border:0;color:var(--soft);font-size:12.5px;text-decoration:underline;padding:0;margin:0 0 8px}
 .otime{margin-top:8px;font-size:1.05rem}
 .otime.wait{color:#6B4709;background:var(--amber-t);border:1px solid #E7CFA0;border-radius:10px;padding:10px 14px;font-size:.98rem}
+
+/* Handynummer per SMS-Code bestätigen */
+.otpbox{margin:-6px 0 16px}
+.otpbox .btn{margin-top:2px}
+.otpbox .hint{margin-top:8px}
+.otpbox .hint.err{color:var(--red)}
+.otpcode input{letter-spacing:.35em;font-size:1.25rem;font-variant-numeric:tabular-nums;max-width:220px}
+.otpok{color:var(--basil);font-weight:600;font-size:14px}
