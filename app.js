@@ -196,7 +196,10 @@ function addLine(id, vi, o, q) {
 const ui = { cat: 'pizza', q: '', sheet: null, drawer: false, step: 'cart', day: null, slot: null, form: { name: '', phone: '', note: '' } };
 
 /* ============ Telefonnummer per SMS-Code bestätigen (Supabase Auth, SMS über Twilio) ============ */
-const SMS_ON = () => !!(Store.auth() && (window.ROMA_CONFIG || {}).smsOtp !== false);
+/* Demo-Modus: Es geht keine echte SMS raus, der Code erscheint als "Demo-SMS" auf dem Bildschirm. */
+const SMS_DEMO = () => (window.ROMA_CONFIG || {}).smsOtp === 'demo';
+const SMS_ON = () => SMS_DEMO() || !!(Store.auth() && (window.ROMA_CONFIG || {}).smsOtp !== false);
+const DEMO_PH = 'roma.demophone.v1';
 const e164 = v => {
   let d = String(v || '').replace(/[^\d+]/g, '');
   if (d.startsWith('00')) d = '+' + d.slice(2); else if (d.startsWith('0')) d = '+49' + d.slice(1); else if (d && !d.startsWith('+')) d = '+49' + d;
@@ -205,6 +208,7 @@ const e164 = v => {
 const digits = v => String(v || '').replace(/\D/g, '');
 const otp = { sentTo: null, verified: null, busy: false, wait: 0, msg: '', bad: false, timer: null };
 async function otpSession() {
+  if (SMS_DEMO()) { const v = lsGet(DEMO_PH, null); if (v) otp.verified = v; return; }
   if (!SMS_ON()) return;
   try { const { data } = await Store.auth().getSession(); const ph = data && data.session && data.session.user && data.session.user.phone; if (ph) otp.verified = '+' + digits(ph); } catch (e) { /* ohne Sitzung */ }
 }
@@ -222,18 +226,24 @@ async function sendOtp() {
   if (!ph) return otpMsg('Bitte gib eine gültige Handynummer ein, zum Beispiel 0151 2345678.', true);
   if (otp.busy || otp.wait) return;
   otp.busy = true; otpMsg('SMS wird gesendet …');
-  const { error } = await Store.auth().signInWithOtp({ phone: ph });
+  let error = null;
+  if (SMS_DEMO()) {
+    await new Promise(r => setTimeout(r, 700));
+    const b = new Uint32Array(1); crypto.getRandomValues(b); otp.demoCode = String(100000 + (b[0] % 900000));
+  } else ({ error } = await Store.auth().signInWithOtp({ phone: ph }));
   otp.busy = false;
   if (error) return otpMsg(otpError(error), true);
   otp.sentTo = ph; otp.wait = 30;
   clearInterval(otp.timer); otp.timer = setInterval(() => { otp.wait = Math.max(0, otp.wait - 1); if (!otp.wait) clearInterval(otp.timer); const b = $('[data-act=otpsend]'); if (b) b.textContent = otp.wait ? `Erneut senden (${otp.wait} s)` : 'Code erneut senden'; if (b) b.disabled = !!otp.wait; }, 1000);
-  otpMsg(`Wir haben dir einen 6-stelligen Code an ${ph} geschickt.`);
+  otpMsg(SMS_DEMO() ? 'Demo: Es wurde keine echte SMS verschickt. Gib den Code oben ein.' : `Wir haben dir einen 6-stelligen Code an ${ph} geschickt.`);
   const c = $('#f-code'); if (c) c.focus();
 }
 async function verifyOtp(code) {
   if (otp.busy || !otp.sentTo) return;
   otp.busy = true; otpMsg('Code wird geprüft …');
-  const { data, error } = await Store.auth().verifyOtp({ phone: otp.sentTo, token: code, type: 'sms' });
+  let data = null, error = null;
+  if (SMS_DEMO()) { await new Promise(r => setTimeout(r, 300)); if (code === otp.demoCode) { data = { session: true }; lsSet(DEMO_PH, otp.sentTo); } else error = { message: 'invalid' }; }
+  else ({ data, error } = await Store.auth().verifyOtp({ phone: otp.sentTo, token: code, type: 'sms' }));
   otp.busy = false;
   if (error || !data || !data.session) { const c = $('#f-code'); if (c) c.value = ''; return otpMsg(otpError(error || { message: 'invalid' }), true); }
   otp.verified = otp.sentTo; otp.sentTo = null; clearInterval(otp.timer); otp.wait = 0;
@@ -248,7 +258,8 @@ function renderOtp() {
   if (!SMS_ON()) { box.innerHTML = ''; return; }
   if (otpOk()) { box.innerHTML = `<p class="otpok">✓ Telefonnummer bestätigt</p>`; return; }
   const sent = otp.sentTo && otp.sentTo === e164(ui.form.phone);
-  box.innerHTML = `${sent ? `<div class="field otpcode"><label for="f-code">Code aus der SMS</label><input id="f-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6 Ziffern"></div>` : ''}
+  const demoSms = sent && SMS_DEMO() && otp.demoCode ? `<div class="demosms" role="status"><small>Demo-SMS an ${esc(otp.sentTo)}</small>Ristorante Roma: Dein Bestätigungscode lautet <b class="num">${otp.demoCode}</b></div>` : '';
+  box.innerHTML = `${demoSms}${sent ? `<div class="field otpcode"><label for="f-code">Code aus der SMS</label><input id="f-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6 Ziffern"></div>` : ''}
     <button class="btn ghost small" type="button" data-act="otpsend" ${otp.busy || otp.wait ? 'disabled' : ''}>${sent ? (otp.wait ? `Erneut senden (${otp.wait} s)` : 'Code erneut senden') : 'Code per SMS senden'}</button>
     ${otp.msg ? `<p class="hint ${otp.bad ? 'err' : ''}" role="status">${esc(otp.msg)}</p>` : ''}`;
 }
@@ -459,7 +470,7 @@ function submitOrder() {
   if (!DEMO_OPEN && !slotList(ymd(new Date()), 0).length) return err('Wir haben gerade geschlossen. Online-Bestellungen sind während der Öffnungszeiten möglich.');
   if (Store.cfg().paused) return err('Online-Bestellungen sind gerade pausiert. Bitte ruf uns an: 06032 / 92818 85.');
   const items = cart.map(l => { const it = BYID[l.id]; return { nr: it.nr, n: it.name, v: it.sizes[l.vi] || '', o: l.o, q: l.q, p: unit(l), ov: it.oven ? 1 : 0 }; });
-  const today = ymd(new Date()); const o = { ...newIds(today), date: today, slot: null, name: f.name.trim().slice(0, 60) || 'Gast', phone: (SMS_ON() ? otp.verified : f.phone.trim()).slice(0, 30), verified: SMS_ON(), note: f.note.trim().slice(0, 300), items, total: Math.round(cartTotal() * 100) / 100, oven: cartOven(), status: 'neu', created: Date.now(), ch: 'online' };
+  const today = ymd(new Date()); const o = { ...newIds(today), date: today, slot: null, name: f.name.trim().slice(0, 60) || 'Gast', phone: (SMS_ON() ? otp.verified : f.phone.trim()).slice(0, 30), verified: SMS_ON(), smsDemo: SMS_DEMO(), note: f.note.trim().slice(0, 300), items, total: Math.round(cartTotal() * 100) / 100, oven: cartOven(), status: 'neu', created: Date.now(), ch: 'online' };
   const btn = $('[data-act=submit]'); btn.disabled = true; btn.textContent = 'Wird gesendet …';
   const send = (x, n) => Store.put(x).catch(e => {
     Store.dropLocal(x.id);
@@ -1088,7 +1099,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261219d';
+const APP_VERSION = '20261219e';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });

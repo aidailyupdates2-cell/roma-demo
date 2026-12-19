@@ -33,3 +33,8 @@ create policy "demo config" on public.roma_config for all to anon, authenticated
 drop policy if exists "team bestellungen" on public.roma_orders;
 create policy "team bestellungen" on public.roma_orders for insert to anon, authenticated
   with check ((data->>'ch') in ('theke', 'telefon', 'tisch', 'lieferando'));
+
+-- Demo: Online-Bestellungen mit Demo-SMS-Code (keine echte SMS). Für den echten Betrieb wieder löschen.
+drop policy if exists "demo sms bestellungen" on public.roma_orders;
+create policy "demo sms bestellungen" on public.roma_orders for insert to anon, authenticated
+  with check ((data->>'ch') = 'online' and (data->>'smsDemo') = 'true');
