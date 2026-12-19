@@ -528,7 +528,7 @@ const OrderPage = {
       return;
     }
     const idx = o.status === 'storniert' ? -1 : STEPS.indexOf(o.status);
-    const labels = ['Eingegangen', 'In Zubereitung', 'Bereit', 'Abgeholt'];
+    const labels = ['Bestellung ist eingegangen', 'In Zubereitung', 'Bereit', 'Abgeholt'];
     const head = { neu: 'Danke, deine Bestellung ist da', ofen: 'Deine Bestellung ist im Ofen', bereit: 'Fertig. Du kannst abholen', abgeholt: 'Guten Appetit', storniert: 'Bestellung storniert' }[o.status];
     const n = o.items.reduce((k, i) => k + i.q, 0);
     el.innerHTML = `<div class="ogrid">
@@ -1099,7 +1099,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261219f';
+const APP_VERSION = '20261219g';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
