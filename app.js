@@ -135,6 +135,11 @@ function newIds(date, taken) {
 const codeOf = o => o.code || o.id;
 const nextNo = date => Store.orders().filter(o => o.date === date).reduce((m, o) => Math.max(m, o.no || 0), 0) + 1;
 /* Abholzeit legt das Team fest. Ohne Zeit = "offen". Auslastung wird je 15-Minuten-Fenster gezählt. */
+/* Alle Kanäle in einer Liste. Reihenfolge: nach Abholzeit, vom Team per Pfeil verschiebbar (rank). */
+const CH = { online: 'Online', theke: 'Theke', telefon: 'Telefon', tisch: 'Tisch', lieferando: 'Lieferando' };
+const chOf = o => o.ch || 'online';
+const qKey = o => (o.rank != null ? o.rank : (o.slot ? toMin(o.slot) : -1));
+const qSort = (a, b) => qKey(a) - qKey(b) || a.created - b.created;
 const slotKey = t => hm(Math.floor(toMin(t) / 15) * 15);
 const when = o => o.slot ? dayLabel(o.date) + ', ' + o.slot + ' Uhr' : 'Zeit wird festgelegt';
 function loadMap(date) {
@@ -250,7 +255,7 @@ function renderOtp() {
 const mine = () => lsGet('roma.mine.v1', []);
 const remember = id => lsSet('roma.mine.v1', [id].concat(mine().filter(x => x !== id)).slice(0, 12));
 let toastTimer;
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 1800); }
+function toast(t, ms) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), ms || 1800); }
 
 /* ============ QR ============ */
 /* Der QR-Code trägt die Bestellung selbst als Text (UTF-8). Erste Zeile enthält den Code, damit Handscanner ihn sofort lesen. */
@@ -454,7 +459,7 @@ function submitOrder() {
   if (!DEMO_OPEN && !slotList(ymd(new Date()), 0).length) return err('Wir haben gerade geschlossen. Online-Bestellungen sind während der Öffnungszeiten möglich.');
   if (Store.cfg().paused) return err('Online-Bestellungen sind gerade pausiert. Bitte ruf uns an: 06032 / 92818 85.');
   const items = cart.map(l => { const it = BYID[l.id]; return { nr: it.nr, n: it.name, v: it.sizes[l.vi] || '', o: l.o, q: l.q, p: unit(l), ov: it.oven ? 1 : 0 }; });
-  const today = ymd(new Date()); const o = { ...newIds(today), date: today, slot: null, name: f.name.trim().slice(0, 60) || 'Gast', phone: (SMS_ON() ? otp.verified : f.phone.trim()).slice(0, 30), verified: SMS_ON(), note: f.note.trim().slice(0, 300), items, total: Math.round(cartTotal() * 100) / 100, oven: cartOven(), status: 'neu', created: Date.now() };
+  const today = ymd(new Date()); const o = { ...newIds(today), date: today, slot: null, name: f.name.trim().slice(0, 60) || 'Gast', phone: (SMS_ON() ? otp.verified : f.phone.trim()).slice(0, 30), verified: SMS_ON(), note: f.note.trim().slice(0, 300), items, total: Math.round(cartTotal() * 100) / 100, oven: cartOven(), status: 'neu', created: Date.now(), ch: 'online' };
   const btn = $('[data-act=submit]'); btn.disabled = true; btn.textContent = 'Wird gesendet …';
   const send = (x, n) => Store.put(x).catch(e => {
     Store.dropLocal(x.id);
@@ -758,7 +763,10 @@ function demoOrders(count, spread) {
     const o = { ...newIds(today, taken), date: today, slot: hm(m), name: pick(NAMES) + ' ' + pick(SUR), phone: '0000 000000', note: Math.random() < .12 ? pick(['ohne Zwiebeln', 'bitte gut durchgebacken', 'Pizza in 8 Stücke schneiden', 'Besteck dazu']) : '', items, total: Math.round(items.reduce((s, i) => s + i.p * i.q, 0) * 100) / 100, oven: items.reduce((s, i) => s + i.ov * i.q, 0), status, created: Date.now() - Math.floor(Math.random() * 90) * 60000, demo: true };
     if (status === 'abgeholt') o.done = Date.now() - Math.floor(Math.random() * 60) * 60000;
     const l = L[o.slot] || (L[o.slot] = { n: 0, oven: 0 }); l.n++; l.oven += o.oven;
-    if (o.status === 'neu' && diff >= 30 && Math.random() < .5) o.slot = null;
+    o.ch = pick(['online', 'online', 'online', 'telefon', 'telefon', 'theke', 'tisch', 'lieferando']);
+    if (o.ch === 'tisch') { o.ref = String(1 + Math.floor(Math.random() * 18)); o.name = 'Tisch ' + o.ref; }
+    if (o.ch === 'lieferando') { o.ref = 'LD-' + (1000 + Math.floor(Math.random() * 9000)); o.name = 'Lieferando ' + o.ref; }
+    if (o.ch === 'online' && o.status === 'neu' && diff >= 30 && Math.random() < .5) o.slot = null;
     out.push(o);
   }
   return out;
@@ -788,7 +796,7 @@ const Kue = {
   timer: null,
   mount(root) {
     const c = Store.cfg();
-    root.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;padding:18px 24px 0"><button class="switch" id="spause" data-act="pause" aria-pressed="false">Bestellannahme pausieren</button></div>
+    root.innerHTML = `<div class="ktop"><button class="btn" data-act="qnew">+ Bestellung erfassen</button><button class="switch" id="spause" data-act="pause" aria-pressed="false">Online-Annahme pausieren</button></div>
     <div class="tiles" id="tiles"></div>
     <div class="load"><h3>Auslastung heute <span class="hint">Balken = Anteil des Limits je 15-Minuten-Fenster</span></h3><div class="bars" id="bars"></div></div>
     <div class="board" id="board"></div>
@@ -811,11 +819,13 @@ const Kue = {
     this.update();
     this.timer = setInterval(() => this.update(), 30000);
   },
-  unmount() { clearInterval(this.timer); },
-  card(o) {
+  unmount() { clearInterval(this.timer); QE.close(); },
+  card(o, i, list) {
     const late = ['neu', 'ofen'].includes(o.status) && o.date === ymd(new Date()) && o.slot && toMin(o.slot) < nowMin() - 5;
     const next = { neu: ['In Zubereitung', 'ofen'], ofen: ['Fertig', 'bereit'], bereit: ['Übergeben', 'abgeholt'] }[o.status];
-    return `<article class="oc s-${o.status} ${late ? 'late' : ''}"><div class="h"><span class="t">${o.slot || 'Zeit?'}</span><span class="c num">${codeOf(o)}${late ? '<span class="tag late">überfällig</span>' : ''}${o.demo ? '<span class="tag">Demo</span>' : ''}</span></div>
+    const mv = ['neu', 'ofen'].includes(o.status) && list && list.length > 1 ? `<span class="mv"><button data-act="mv" data-id="${o.id}" data-d="-1" aria-label="Nach vorne" ${i === 0 ? 'disabled' : ''}>▲</button><button data-act="mv" data-id="${o.id}" data-d="1" aria-label="Nach hinten" ${i === list.length - 1 ? 'disabled' : ''}>▼</button></span>` : '';
+    return `<article class="oc s-${o.status} ${late ? 'late' : ''}"><div class="h"><span class="t">${o.slot || 'Zeit?'}</span><span class="c num">${codeOf(o)}${late ? '<span class="tag late">überfällig</span>' : ''}${o.demo ? '<span class="tag">Demo</span>' : ''}</span>${mv}</div>
+    <div class="chl"><span class="tag ch ch-${chOf(o)}">${CH[chOf(o)]}</span>${o.rank != null ? '<span class="hint">verschoben</span>' : ''}</div>
     <div class="nm">${esc(o.name)} <span class="hint">${o.oven ? o.oven + ' Ofen' : ''}</span></div>
     <ul>${o.items.map(i => `<li><b>${i.q}×</b> ${esc(i.n)}${i.v ? ' ' + esc(short(i.v)) : ''}${i.o && i.o.length ? `<span class="o"> · ${esc(i.o.join(', '))}</span>` : ''}</li>`).join('')}</ul>
     ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
@@ -837,13 +847,13 @@ const Kue = {
     if (!$('#board')) return;
     const c = Store.cfg(), today = ymd(new Date()), nm = nowMin();
     const all = Store.orders(), td = all.filter(o => o.date === today && o.status !== 'storniert'), later = all.filter(o => o.date > today && o.status !== 'storniert').length;
-    const by = s => td.filter(o => o.status === s).sort((a, b) => (a.slot || '').localeCompare(b.slot || '') || a.created - b.created);
+    const by = s => td.filter(o => o.status === s).sort(qSort);
     const neu = by('neu'), ofen = by('ofen'), bereit = by('bereit'), done = by('abgeholt');
     const late = neu.concat(ofen).filter(o => o.slot && toMin(o.slot) < nm - 5).length;
     const rev = td.reduce((s, o) => s + o.total, 0);
-    const sp = $('#spause'); sp.setAttribute('aria-pressed', c.paused); sp.textContent = c.paused ? 'Annahme pausiert, tippen zum Öffnen' : 'Bestellannahme pausieren';
+    const sp = $('#spause'); sp.setAttribute('aria-pressed', c.paused); sp.textContent = c.paused ? 'Online pausiert, tippen zum Öffnen' : 'Online-Annahme pausieren';
     $('#tiles').innerHTML = `
-      <div class="tile"><small>Bestellungen heute</small><b>${td.length}</b><div class="sub">Planwert etwa 150${later ? ' · ' + later + ' Vorbestellungen' : ''}</div><div class="meter"><i style="width:${Math.min(100, td.length / 150 * 100)}%"></i></div></div>
+      <div class="tile"><small>Bestellungen heute</small><b>${td.length}</b><div class="sub">${Object.keys(CH).map(k => [CH[k], td.filter(o => chOf(o) === k).length]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ') || 'noch keine'}${later ? ' · ' + later + ' Vorbestellungen' : ''}</div><div class="meter"><i style="width:${Math.min(100, td.length / 150 * 100)}%"></i></div></div>
       <div class="tile"><small>In Arbeit</small><b>${neu.length + ofen.length}</b><div class="sub">${late ? `<span style="color:var(--red)">${late} überfällig</span>` : 'alle im Plan'}</div></div>
       <div class="tile"><small>Bereit</small><b>${bereit.length}</b><div class="sub">warten auf Abholung</div></div>
       <div class="tile"><small>Abgeholt</small><b>${done.length}</b><div class="sub">heute übergeben</div></div>
@@ -853,10 +863,84 @@ const Kue = {
       const l = L[hm(m)] || { n: 0, oven: 0 }, ratio = Math.max(l.n / c.cap, l.oven / c.oven), cls = ratio >= 1 ? 'f' : ratio >= .7 ? 'w' : '';
       return `<div class="bar ${cls} ${m + 15 <= nm ? 'past' : ''} ${nm >= m && nm < m + 15 ? 'now' : ''}" title="${hm(m)}: ${l.n} Bestellungen, ${l.oven} Ofen-Positionen"><i style="height:${Math.max(2, Math.min(100, ratio * 100))}%"></i>${m % 60 === 0 ? `<span>${hm(m)}</span>` : ''}</div>`;
     }).join('');
-    const col = (t, list, hint) => `<section class="col"><h3>${t}<span class="badge num">${list.length}</span></h3><div class="list">${list.length ? list.map(o => this.card(o)).join('') : `<p class="hint" style="padding:8px 6px">${hint}</p>`}</div></section>`;
+    const col = (t, list, hint) => `<section class="col"><h3>${t}<span class="badge num">${list.length}</span></h3><div class="list">${list.length ? list.map((o, i) => this.card(o, i, list)).join('') : `<p class="hint" style="padding:8px 6px">${hint}</p>`}</div></section>`;
     const doneSorted = done.slice().sort((a, b) => (b.done || 0) - (a.done || 0));
     const dcol = `<section class="col col-done"><h3>Abgeholt<span class="badge num">${doneSorted.length}</span></h3><div class="list">${doneSorted.length ? doneSorted.map(o => this.doneCard(o)).join('') : '<p class="hint" style="padding:8px 6px">Heute noch nichts abgeholt.</p>'}</div></section>`;
     $('#board').innerHTML = col('Neu', neu, 'Keine neuen Bestellungen.') + col('In Zubereitung', ofen, 'Nichts im Ofen.') + col('Bereit', bereit, 'Nichts wartet auf Abholung.') + dcol;
+  }
+};
+
+/* ============ Bestellung erfassen: Theke, Telefon, Tisch, Lieferando ============ */
+const QE = {
+  on: false, st: null,
+  fresh() { return { ch: 'theke', ref: '', phone: '', note: '', q: '', lines: [], t: 'sofort' }; },
+  open() {
+    this.st = this.fresh(); this.on = true;
+    let el = $('#qe'); if (!el) { el = document.createElement('div'); el.id = 'qe'; document.body.appendChild(el); }
+    this.render();
+  },
+  close() { this.on = false; const el = $('#qe'); if (el) el.remove(); },
+  refLabel() { return { theke: 'Name (optional)', telefon: 'Name (optional)', tisch: 'Tisch-Nr.', lieferando: 'Lieferando-Bestellnr. (optional)' }[this.st.ch]; },
+  render() {
+    const st = this.st;
+    $('#qe').innerHTML = `<div class="qe-scrim" data-act="qclose"></div><div class="qe" role="dialog" aria-modal="true" aria-label="Bestellung erfassen">
+      <div class="qe-h"><h2>Bestellung erfassen</h2><button class="x" data-act="qclose" aria-label="Schließen">×</button></div>
+      <div class="qe-b">
+        <div class="seg" role="group" aria-label="Kanal">${['theke', 'telefon', 'tisch', 'lieferando'].map(k => `<button data-act="qch" data-k="${k}" aria-pressed="${st.ch === k}">${CH[k]}</button>`).join('')}</div>
+        <div class="qe-row"><div class="field"><label for="qe-ref">${this.refLabel()}</label><input id="qe-ref" data-qe="ref" maxlength="40" value="${esc(st.ref)}" ${st.ch === 'tisch' ? 'inputmode="numeric"' : ''}></div>
+        ${st.ch === 'telefon' ? `<div class="field"><label for="qe-ph">Telefon (optional)</label><input id="qe-ph" data-qe="phone" type="tel" maxlength="30" value="${esc(st.phone)}"></div>` : ''}</div>
+        <div class="field"><label for="qe-q">Gericht suchen: Nummer oder Name</label><input id="qe-q" data-qe="q" autocomplete="off" placeholder="z. B. 33 oder Margherita" value="${esc(st.q)}"></div>
+        <div id="qe-hits" class="qe-hits"></div>
+        <div id="qe-lines"></div>
+        <div class="field"><label for="qe-note">Anmerkung (optional)</label><input id="qe-note" data-qe="note" maxlength="300" value="${esc(st.note)}"></div>
+        <div class="tpl">Abholzeit</div><div class="tbtns" id="qe-times"></div>
+      </div>
+      <div class="qe-f"><div><small>Gesamt</small><b class="num" id="qe-sum"></b></div><button class="btn" data-act="qsave">Bestellung anlegen</button></div></div>`;
+    this.hits(); this.lines();
+    setTimeout(() => { const q = $('#qe-q'); if (q) q.focus(); }, 30);
+  },
+  hits() {
+    const box = $('#qe-hits'); if (!box) return;
+    const q = this.st.q.trim().toLowerCase();
+    if (!q) { box.innerHTML = ''; return; }
+    const num = /^\d+$/.test(q);
+    const hits = MENU.filter(i => (num ? i.nr === q || i.nr.startsWith(q) : (i.nr + ' ' + i.name).toLowerCase().includes(q))).sort((a, b) => (b.nr === q) - (a.nr === q)).slice(0, 8);
+    box.innerHTML = hits.length ? hits.map(i => `<div class="qh"><span class="qn">${i.nr ? `<b class="num">${i.nr}</b> ` : ''}${esc(i.name)}</span><span class="qs">${i.sizes.map((sz, vi) => `<button class="tbtn" data-act="qadd" data-id="${i.id}" data-vi="${vi}">${sz ? esc(short(sz)) + ' ' : ''}${eur(i.prices[vi])}</button>`).join('')}</span></div>`).join('') : '<p class="hint">Nichts gefunden.</p>';
+  },
+  add(id, vi) {
+    const l = this.st.lines.find(x => x.id === id && x.vi === vi);
+    if (l) l.q++; else this.st.lines.push({ id, vi, q: 1 });
+    this.st.q = ''; const q = $('#qe-q'); if (q) { q.value = ''; q.focus(); }
+    this.hits(); this.lines();
+  },
+  sum() { return Math.round(this.st.lines.reduce((s, l) => s + BYID[l.id].prices[l.vi] * l.q, 0) * 100) / 100; },
+  slot() { return this.st.t === 'sofort' ? hm(Math.min(1435, Math.ceil(nowMin() / 5) * 5)) : this.st.t; },
+  lines() {
+    const st = this.st, box = $('#qe-lines'); if (!box) return;
+    box.innerHTML = st.lines.length ? `<ul class="qe-l">${st.lines.map((l, i) => { const it = BYID[l.id]; return `<li><span>${it.nr ? it.nr + '. ' : ''}${esc(it.name)}${it.sizes[l.vi] ? ' ' + esc(short(it.sizes[l.vi])) : ''}</span><span class="qty"><button data-act="qinc" data-i="${i}" data-d="-1" aria-label="Weniger">−</button><span class="num">${l.q}</span><button data-act="qinc" data-i="${i}" data-d="1" aria-label="Mehr">+</button></span><span class="num">${eur(it.prices[l.vi] * l.q)}</span></li>`; }).join('')}</ul>` : '<p class="hint">Noch keine Gerichte. Nummer eintippen und Enter, oder Größe antippen.</p>';
+    const nm = nowMin(), L = loadMap(ymd(new Date())), ld = Store.cfg().lead || 20;
+    const opts = [10, 15, 20, ld, ld + 10, ld + 20].filter((v, k, a) => a.indexOf(v) === k).sort((a, b) => a - b).map(d => hm(Math.min(1435, Math.ceil((nm + d) / 5) * 5)));
+    const ov = st.lines.reduce((s, l) => s + (BYID[l.id].oven ? l.q : 0), 0);
+    $('#qe-times').innerHTML = `<button class="tbtn" data-act="qt" data-t="sofort" aria-pressed="${st.t === 'sofort'}">Sofort</button>` + Array.from(new Set(opts)).map(t => { const l = L[slotKey(t)] || { n: 0, oven: 0 }; return `<button class="tbtn ${fits(l, ov) ? '' : 'full'}" data-act="qt" data-t="${t}" aria-pressed="${st.t === t}">${t}</button>`; }).join('') + `<input class="tin" type="time" step="300" aria-label="Andere Abholzeit" data-qtime="1" value="${/^\d{2}:\d{2}$/.test(st.t) && !opts.includes(st.t) ? st.t : ''}">`;
+    $('#qe-sum').textContent = eur(this.sum());
+  },
+  save() {
+    const st = this.st;
+    if (!st.lines.length) { toast('Bitte mindestens ein Gericht hinzufügen.'); return; }
+    if (st.ch === 'tisch' && !st.ref.trim()) { toast('Bitte die Tisch-Nr. eintragen.'); const r = $('#qe-ref'); if (r) r.focus(); return; }
+    const ref = st.ref.trim().slice(0, 40), today = ymd(new Date());
+    const name = st.ch === 'tisch' ? 'Tisch ' + ref : st.ch === 'lieferando' ? 'Lieferando' + (ref ? ' ' + ref : '') : (ref || CH[st.ch] + '-Gast');
+    const items = st.lines.map(l => { const it = BYID[l.id]; return { nr: it.nr, n: it.name, v: it.sizes[l.vi] || '', o: [], q: l.q, p: it.prices[l.vi], ov: it.oven ? 1 : 0 }; });
+    const o = { ...newIds(today), date: today, slot: this.slot(), name, ref, phone: st.phone.trim().slice(0, 30), note: st.note.trim().slice(0, 300), items, total: this.sum(), oven: items.reduce((s, i) => s + i.ov * i.q, 0), status: 'neu', created: Date.now(), ch: st.ch };
+    const btn = $('[data-act=qsave]'); if (btn) { btn.disabled = true; btn.textContent = 'Wird gespeichert …'; }
+    Promise.resolve(Store.put(o)).then(() => {
+      toast(st.ch === 'telefon' ? `Bestellung ${o.code} angelegt. Code dem Anrufer nennen: ${o.code}` : `Bestellung ${o.code} angelegt · ${o.slot} Uhr`, st.ch === 'telefon' ? 6000 : 2500);
+      this.close();
+    }).catch(e => {
+      console.error(e); if (Store.dropLocal) Store.dropLocal(o.id);
+      toast('Konnte nicht gespeichert werden. Bitte erneut versuchen.');
+      if (btn) { btn.disabled = false; btn.textContent = 'Bestellung anlegen'; }
+    });
   }
 };
 
@@ -919,8 +1003,24 @@ const ACT = {
   /* Team */
   tab(b) { location.hash = b.dataset.t; },
   logout() { lsSet('roma.staff.v1', false); location.hash = ''; },
-  settime(b) { Store.patch(b.dataset.id, { slot: b.dataset.t }); toast('Abholzeit ' + b.dataset.t + ' Uhr festgelegt'); },
+  settime(b) { Store.patch(b.dataset.id, { slot: b.dataset.t, rank: null }); toast('Abholzeit ' + b.dataset.t + ' Uhr festgelegt'); },
   cleartime(b) { Store.patch(b.dataset.id, { slot: null }); },
+  mv(b) {
+    const o = Store.get(b.dataset.id); if (!o) return;
+    const list = Store.orders().filter(x => x.date === o.date && x.status === o.status).sort(qSort);
+    const i = list.findIndex(x => x.id === o.id), d = +b.dataset.d, j = i + d;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const other = list[j]; let ka = qKey(other); const kb = qKey(o);
+    if (ka === kb) ka += d > 0 ? 0.01 : -0.01;
+    Store.patch(o.id, { rank: ka }); Store.patch(other.id, { rank: kb });
+  },
+  qnew() { QE.open(); },
+  qclose() { QE.close(); },
+  qch(b) { QE.st.ch = b.dataset.k; QE.render(); },
+  qadd(b) { QE.add(b.dataset.id, +b.dataset.vi); },
+  qinc(b) { const l = QE.st.lines[+b.dataset.i]; if (!l) return; l.q += +b.dataset.d; if (l.q <= 0) QE.st.lines.splice(+b.dataset.i, 1); QE.lines(); },
+  qt(b) { QE.st.t = b.dataset.t; QE.lines(); },
+  qsave() { QE.save(); },
   undo(b) {
     if (b.dataset.armed) { Store.patch(b.dataset.id, { status: 'bereit', done: null }); return; }
     b.dataset.armed = '1'; b.textContent = 'Zurück zu „Bereit“?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Rückgängig'; } }, 3000);
@@ -967,22 +1067,28 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.dataset.qe) { QE.st[t.dataset.qe] = t.value; if (t.dataset.qe === 'q') QE.hits(); }
   if (t.dataset.f) { ui.form[t.dataset.f] = t.value; if (t.dataset.f === 'phone') renderOtp(); }
   if (t.id === 'f-code') { t.value = digits(t.value).slice(0, 6); if (t.value.length === 6) verifyOtp(t.value); }
   else if (t.id === 'q') { ui.q = t.value; renderCats(); renderMenu(); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.settime && /^\d{2}:\d{2}$/.test(t.value)) { Store.patch(t.dataset.settime, { slot: t.value }); toast('Abholzeit ' + t.value + ' Uhr festgelegt'); }
+  if (t.dataset.settime && /^\d{2}:\d{2}$/.test(t.value)) { Store.patch(t.dataset.settime, { slot: t.value, rank: null }); toast('Abholzeit ' + t.value + ' Uhr festgelegt'); }
+  if (t.dataset.qtime && /^\d{2}:\d{2}$/.test(t.value)) { QE.st.t = t.value; QE.lines(); }
   if (t.dataset.chk) { if (t.checked) checked.add(t.dataset.chk); else checked.delete(t.dataset.chk); }
   if (t.dataset.cfg) { const v = Math.max(+t.min || 0, Math.min(+t.max || 999, Math.round(+t.value) || 0)); t.value = v; Store.setCfg({ [t.dataset.cfg]: v }); }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'qe-q' && e.key === 'Enter') { e.preventDefault(); const b = $('#qe-hits [data-act=qadd]'); if (b) b.click(); return; }
+  if (e.key === 'Escape' && QE.on) { QE.close(); return; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.stream) Aus.stopCam(); else if (ui.sheet) ACT.sclose(); else if (ui.drawer) ACT.dclose(); } });
 
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261219b';
+const APP_VERSION = '20261219c';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
@@ -1025,7 +1131,7 @@ const Notifier = {
       if (fresh.length) {
         if (soundOn()) beep();
         const o = Store.get(fresh[0]);
-        toast(fresh.length > 1 ? `${fresh.length} neue Bestellungen` : `Neue Bestellung ${codeOf(o)}${o.slot ? ' · ' + o.slot + ' Uhr' : ' · Abholzeit festlegen'}`);
+        toast(fresh.length > 1 ? `${fresh.length} neue Bestellungen` : `Neue Bestellung ${codeOf(o)} · ${CH[chOf(o)]}${o.slot ? ' · ' + o.slot + ' Uhr' : ' · Abholzeit festlegen'}`);
       }
     }
     this.seen = ids;

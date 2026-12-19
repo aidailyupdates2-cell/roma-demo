@@ -28,3 +28,8 @@ create policy "demo bestellungen" on public.roma_orders for insert to anon, auth
 -- Einstellungen: auch für Geräte mit bestätigter Nummer
 drop policy if exists "demo config" on public.roma_config;
 create policy "demo config" on public.roma_config for all to anon, authenticated using (true) with check (true);
+
+-- Bestellungen, die das Team erfasst (Theke, Telefon, Tisch, Lieferando)
+drop policy if exists "team bestellungen" on public.roma_orders;
+create policy "team bestellungen" on public.roma_orders for insert to anon, authenticated
+  with check ((data->>'ch') in ('theke', 'telefon', 'tisch', 'lieferando'));
