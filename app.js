@@ -840,7 +840,7 @@ const Kue = {
     <div class="nm">${esc(o.name)} <span class="hint">${o.oven ? o.oven + ' Ofen' : ''}</span></div>
     <ul>${o.items.map(i => `<li><b>${i.q}×</b> ${esc(i.n)}${i.v ? ' ' + esc(short(i.v)) : ''}${i.o && i.o.length ? `<span class="o"> · ${esc(i.o.join(', '))}</span>` : ''}</li>`).join('')}</ul>
     ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
-    ${!o.slot && o.status === 'neu' ? this.timePick(o) : (o.slot && ['neu', 'ofen'].includes(o.status) ? `<button class="tchange" data-act="cleartime" data-id="${o.id}">Abholzeit ändern</button>` : '')}
+    ${!o.slot && ['neu', 'ofen', 'bereit'].includes(o.status) ? this.timePick(o) : (o.slot && ['neu', 'ofen', 'bereit'].includes(o.status) ? `<button class="tchange" data-act="cleartime" data-id="${o.id}">Abholzeit ändern</button>` : '')}
     <div class="act"><button class="btn small ${o.status === 'bereit' ? 'ok' : ''}" data-act="adv" data-id="${o.id}" data-to="${next[1]}">${next[0]}</button><button class="stor" data-act="stor" data-id="${o.id}">Storno</button></div></article>`;
   },
   timePick(o) {
@@ -1099,7 +1099,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (Aus.st
 /* ============ Automatische Aktualisierung ============ */
 /* GitHub Pages speichert Dateien bis zu 10 Minuten zwischen. Die Seite fragt deshalb version.json ab
    und lädt sich selbst neu, sobald eine neuere Version online ist (nicht mitten in einer Eingabe). */
-const APP_VERSION = '20261219g';
+const APP_VERSION = '20261219h';
 async function checkVersion() {
   try {
     const r = await fetch('version.json?nc=' + Date.now(), { cache: 'no-store' });
